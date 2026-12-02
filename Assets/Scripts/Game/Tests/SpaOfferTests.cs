@@ -111,7 +111,8 @@ namespace ResortEmpire.Game.Tests
                 var resort = ResortState.Restore(T, 0, 3, 0, 5, 3, ids, new[] { 3, 3, 3, 3 },
                     new[] { true, true, false, true }, 19, 19);   // any finished wave brings at least 1 star
                 var game = new GameController(T, resort, 6, WaveTable.Default8());
-                canvas.AddComponent<GameUiDriver>().Init(game, () => { }, () => false, b => null, () => { }, false);
+                canvas.AddComponent<GameUiDriver>().Init(game, () => { }, () => false, b => null, () => { }, false,
+                    new MemoryStore());
 
                 game.StartNextWave();
                 for (int i = 0; i < 3000 && game.CurrentPhase != WavePhase.WaveComplete; i++) game.Tick(1f);
@@ -136,6 +137,15 @@ namespace ResortEmpire.Game.Tests
                 SaveSystem.PathOverride = null;
                 System.IO.Directory.Delete(dir, true);
             }
+        }
+
+        // Device settings of the test only: the coach hints must never write the real PlayerPrefs.
+        sealed class MemoryStore : ISettingsStore
+        {
+            readonly System.Collections.Generic.Dictionary<string, int> _values = new System.Collections.Generic.Dictionary<string, int>();
+            public int GetInt(string key, int fallback) => _values.TryGetValue(key, out int v) ? v : fallback;
+            public void SetInt(string key, int value) => _values[key] = value;
+            public void Save() { }
         }
 
         static Transform Root(GameObject canvas, string name) => canvas.transform.Find(name);

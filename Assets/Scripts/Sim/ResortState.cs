@@ -131,9 +131,18 @@ namespace ResortEmpire.Sim
             int cost = _t.UpgradeCostCoins[s.Level - 1];
             if (Coins < cost) return false;
             Coins -= cost;
-            s.Level++;                // capacity only; service speed never changes with level
+            s.Level++;                // seats and, from Lv4, the quality tier; service speed never changes with level
             ResortValue += _t.ResortValuePerUpgrade; // only ever grows
             return true;
+        }
+
+        // P9: the quality tier of a building at its level (Lv4 = 1, Lv5 = 2); 0 for lower levels, the Spa or no building.
+        public int QualityTier(BuildingId b)
+        {
+            var s = Get(b);
+            if (s == null || !s.IsWaveBuilding) return 0;
+            var tiers = _t.QualityTierPerLevel;
+            return tiers == null || tiers.Length == 0 ? 0 : tiers[Math.Min(Math.Max(s.Level, 1), tiers.Length) - 1];
         }
 
         // Between-waves variant; during a wave use WaveSimulation.MoveWorker (pause rules live there).

@@ -135,6 +135,12 @@ namespace ResortEmpire.Game.Ui
 
             _cardInfo = UiFactory.Label(_card.transform, "Info", "", 24, UiFactory.CreamDim);
             UiFactory.Place(_cardInfo.gameObject, new Vector2(0f, 1f), Vector2.one, new Vector2(24f, -96f), new Vector2(-24f, -62f));
+            // A Lv5 Bungalows line ("Lv 5 · 11 seats · +8 s patience · premium") shrinks a little rather than run off the card.
+            _cardInfo.horizontalOverflow = HorizontalWrapMode.Wrap;
+            _cardInfo.verticalOverflow = VerticalWrapMode.Truncate;
+            _cardInfo.resizeTextForBestFit = true;
+            _cardInfo.resizeTextMinSize = 18;
+            _cardInfo.resizeTextMaxSize = 24;
 
             _upgrade = UiFactory.TextButton(_card.transform, "Upgrade", "", 26, UiFactory.Positive, UiFactory.Cream, OnUpgrade);
             UiFactory.Place(_upgrade.gameObject, new Vector2(0f, 1f), Vector2.one, new Vector2(24f, -164f), new Vector2(-24f, -106f));
@@ -334,7 +340,9 @@ namespace ResortEmpire.Game.Ui
             }
 
             _unlock.gameObject.SetActive(false);
+            string patience = UpgradeAdvice.PatienceText(t, state.Level);   // CAM-43: the Lv4 and Lv5 quality tier
             _cardInfo.text = "Lv " + state.Level + " · " + t.CapacityPerLevel[state.Level - 1] + " seats"
+                + (patience.Length > 0 ? " · " + patience : "")
                 + (UiFactory.IsPremium(BuildingNeeds.Serves(b)) ? " · premium" : "");
             bool maxed = state.Level >= t.CapacityPerLevel.Length;
             int upCost = maxed ? 0 : t.UpgradeCostCoins[state.Level - 1];

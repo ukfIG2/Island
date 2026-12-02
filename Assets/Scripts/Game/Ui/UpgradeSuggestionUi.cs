@@ -112,7 +112,12 @@ namespace ResortEmpire.Game.Ui
 
             _title.text = "Upgrade " + building;
             _subtitle.text = "Lv " + a.FromLevel + " to Lv " + a.ToLevel;
-            _details.text = "+" + (a.SeatsAfter - a.SeatsBefore) + " seats (" + a.SeatsAfter + " in all)\n+" + a.ValueGain + " Resort Value";
+            // CAM-43: Lv4 and Lv5 also bring a quality tier; it is named in words, never as a satisfaction number.
+            string patience = a.PatienceGain > 0f
+                ? "\nGuests here keep their patience " + a.PatienceGain.ToString("0", System.Globalization.CultureInfo.InvariantCulture) + " s longer"
+                : "";
+            _details.text = "+" + (a.SeatsAfter - a.SeatsBefore) + " seats (" + a.SeatsAfter + " in all)" + patience
+                + "\n+" + a.ValueGain + " Resort Value";
             _cost.text = a.Cost.ToString();
 
             int missing = a.Cost - _game.Resort.Coins;

@@ -52,6 +52,7 @@ namespace ResortEmpire.Game.Ui
         RushPromptUi _rush;
         CoachHints _hints;                 // CAM-55: the five first-session coach hints
         CoachHintUi _coach;
+        TestVideoUi _video;                // CAM-137: the test rewarded video
         bool _rushHandled;                 // the prompt is offered once per wave
         WaveResult _finaleResult;          // the eighth wave's result, kept while the Resort summary is open
         readonly System.Collections.Generic.Queue<BuildingId> _dueAreas = new System.Collections.Generic.Queue<BuildingId>();
@@ -92,6 +93,7 @@ namespace ResortEmpire.Game.Ui
             _shell = new AppShellUi(canvas, game, DeviceSettings.Current, startOver);
             _hints = new CoachHints(deviceStore, game.HasProgress);  // tests hand in a store of their own, never PlayerPrefs
             _coach = new CoachHintUi(canvas, _hints);
+            _video = new TestVideoUi(canvas, game);
             // Draw order, back to front: top bar, home, wave panel, rush prompt, sheet, resume card, upgrade suggestion, area offer, toasts, result overlay, app shell.
             _rush.Root.transform.SetAsLastSibling();
             _sheet.Root.transform.SetAsLastSibling();
@@ -102,6 +104,7 @@ namespace ResortEmpire.Game.Ui
             _toasts.Root.transform.SetAsLastSibling();
             _results.Root.transform.SetAsLastSibling();
             _coach.Root.transform.SetAsLastSibling();                // beside the result card, under the menus
+            _video.Root.transform.SetAsLastSibling();                // the test video covers the game, not the menus
             _shell.BringToFront();                                   // menus, settings and confirm cover everything
             if (showMenu) _shell.OpenMainMenu();
 
@@ -115,6 +118,7 @@ namespace ResortEmpire.Game.Ui
             _game.Toast += OnToast;
             _game.BuildingTapped += OnBuildingTapped;
             _game.WorkerMoved += OnWorkerMoved;
+            _game.TestAdRequested += OnTestAdRequested;
             RefreshAll();
         }
 
@@ -127,11 +131,13 @@ namespace ResortEmpire.Game.Ui
             _game.Toast -= OnToast;
             _game.BuildingTapped -= OnBuildingTapped;
             _game.WorkerMoved -= OnWorkerMoved;
+            _game.TestAdRequested -= OnTestAdRequested;
         }
 
         void Update()
         {
             if (_game == null) return;
+            _video.Tick(Time.unscaledDeltaTime);                   // real seconds: game speed never shortens the video
             _toasts.Tick(Time.deltaTime);
             _rush.Tick(Time.deltaTime);
             bool moved = _viewMoved();
@@ -146,6 +152,14 @@ namespace ResortEmpire.Game.Ui
         }
 
         void OnToast(string message) => _toasts.Push(message);
+
+        void OnTestAdRequested()
+        {
+            _sheet.Close();
+            _window.Close();
+            _video.Open();
+            RefreshAll();
+        }
 
         // CAM-55: the Worker moved, so the "line is growing" hint has done its job and the next one explains the move.
         void OnWorkerMoved()
@@ -333,7 +347,7 @@ namespace ResortEmpire.Game.Ui
             if (waveRunning) _needs.Refresh();
             if (waveRunning) _window.Refresh();
             else _window.Close();
-            _resume.Refresh(_shell.IsOpen);
+            _resume.Refresh(_shell.IsOpen || _video.Showing);       // the video pauses the wave; its card waits behind it
             _rush.Refresh();
             _suggestion.Refresh();
             _area.Refresh();
@@ -344,7 +358,7 @@ namespace ResortEmpire.Game.Ui
             if (homeVisible && !_shell.IsOpen) _hints.Trigger(CoachHint.StartWave);
             var hint = _hints.Current;
             bool offScreen = (hint == CoachHint.StartWave && !homeVisible) || (hint == CoachHint.Result && !_results.Visible);
-            _coach.Refresh(offScreen || _shell.IsOpen || _game.IsPaused || _sheet.IsOpen || _window.IsOpen || _area.Visible
+            _coach.Refresh(offScreen || _shell.IsOpen || _game.IsPaused || _video.Showing || _sheet.IsOpen || _window.IsOpen || _area.Visible
                            || _suggestion.Visible || _finale.Visible);
         }
     }

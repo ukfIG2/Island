@@ -392,12 +392,13 @@ namespace ResortEmpire.Sim
             {
                 if (lane.Building == null) continue;
                 int capacity = _t.CapacityPerLevel[lane.Building.Level - 1];
+                int tier = _resort.QualityTier(lane.Building.Id);
                 while (lane.Queue.Count > 0 && lane.Seated.Count < capacity)
                 {
                     var u = lane.Queue.Dequeue();
                     u.Wait = Math.Max(0f, TimeInWave - u.SpawnTime); // waiting stops here
                     lane.WaitSum += u.Wait;
-                    lane.ContributionSum += Contribution(u.Wait);
+                    lane.ContributionSum += Contribution(u.Wait, tier);
                     lane.Seated.Add(u);
                 }
             }
@@ -497,11 +498,16 @@ namespace ResortEmpire.Sim
             return true;
         }
 
-        float Contribution(float wait)
+        // P9: each quality tier of the serving building (Lv4, Lv5) shifts both patience bounds by
+        // QualityGraceSecondsPerTier, so its guests start losing satisfaction later. Tier 0 is the prototype curve.
+        float Contribution(float wait, int tier)
         {
-            if (wait <= _t.PatienceGraceSeconds) return 1f;
-            if (wait >= _t.PatienceFloorAfterSeconds) return _t.UnitFloor; // unit never leaves
-            float f = (wait - _t.PatienceGraceSeconds) / (_t.PatienceFloorAfterSeconds - _t.PatienceGraceSeconds);
+            float extra = tier * _t.QualityGraceSecondsPerTier;
+            float grace = _t.PatienceGraceSeconds + extra;
+            float floorAfter = _t.PatienceFloorAfterSeconds + extra;
+            if (wait <= grace) return 1f;
+            if (wait >= floorAfter) return _t.UnitFloor; // unit never leaves
+            float f = (wait - grace) / (floorAfter - grace);
             return 1f + f * (_t.UnitFloor - 1f);
         }
 

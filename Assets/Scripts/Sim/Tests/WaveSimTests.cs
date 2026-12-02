@@ -772,7 +772,8 @@ namespace ResortEmpire.Sim.Tests
             AssertUnlockRefused(r, BuildingId.Pool, "already unlocked");
 
             // exact upgrade costs, then the level cap and a short purse refuse without charging
-            r.Coins = t.UpgradeCostCoins[0] + t.UpgradeCostCoins[1] + 7;
+            r.Coins = 7;
+            foreach (int cost in t.UpgradeCostCoins) r.Coins += cost;   // every level up to the top (Lv5 since CAM-43)
             var reception = r.Get(BuildingId.Reception);
             for (int level = 1; level < t.CapacityPerLevel.Length; level++)
             {

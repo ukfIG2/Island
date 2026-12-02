@@ -16,6 +16,8 @@ namespace ResortEmpire.Game.Tests
             return r;
         }
 
+        static int Top => T.CapacityPerLevel.Length;                 // the top level: Lv5 since CAM-43
+
         static ResortState Resort(int coins, params int[] levels)   // Reception, Restaurant, Beach Bar levels
         {
             var ids = new[] { BuildingId.Reception, BuildingId.Restaurant, BuildingId.BeachBar };
@@ -62,7 +64,7 @@ namespace ResortEmpire.Game.Tests
         [Test]
         public void WhenTheWorstBuildingIsAtTheTopLevel_TheLongestWaitAmongTheOthersIsSuggested()
         {
-            var advice = UpgradeAdvice.For(Resort(5000, 3, 1, 1), T,
+            var advice = UpgradeAdvice.For(Resort(5000, Top, 1, 1), T,
                 Result(NeedId.Rooms, BottleneckCause.Capacity, (NeedId.Rooms, 50f), (NeedId.Food, 8f), (NeedId.Drinks, 20f)));
             Assert.AreEqual(BuildingId.BeachBar, advice.Building);
             Assert.IsFalse(advice.FromWorst);
@@ -83,7 +85,7 @@ namespace ResortEmpire.Game.Tests
         [Test]
         public void WhenEveryBuildingIsAtTheTopLevel_ThereIsNothingToSuggest()
         {
-            Assert.IsNull(UpgradeAdvice.For(Resort(9999, 3, 3, 3), T,
+            Assert.IsNull(UpgradeAdvice.For(Resort(9999, Top, Top, Top), T,
                 Result(NeedId.Drinks, BottleneckCause.Capacity, (NeedId.Drinks, 60f))));
         }
 

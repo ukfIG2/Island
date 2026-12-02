@@ -11,8 +11,11 @@ namespace ResortEmpire.Sim
         public float UtilizationStaffed = 1.0f;
         public float UtilizationEmpty = 0.33f;        // empty building runs slow, never zero (WR2)
 
-        public int[] CapacityPerLevel = { 3, 5, 7 };  // Lv1/2/3 seats; upgrades change ONLY this
-        public int[] UpgradeCostCoins = { 500, 1200 };// Lv1->2, Lv2->3
+        // Lv1..Lv5 seats (Q-50: Lv4 9, Lv5 11). Levels add seats and, from Lv4, a quality tier; never speed.
+        public int[] CapacityPerLevel = { 3, 5, 7, 9, 11 };
+        public int[] UpgradeCostCoins = { 500, 1200, 2500, 5000 }; // Lv1->2 .. Lv4->5, Coins only (Q-41)
+        public int[] QualityTierPerLevel = { 0, 0, 0, 1, 2 };      // P9: Lv4 = tier 1, Lv5 = tier 2
+        public float QualityGraceSecondsPerTier = 4f;              // P9: each tier lets that building's guests wait 4 s longer
 
         public float PatienceGraceSeconds = 10f;      // wait below this contributes 100 %
         public float PatienceFloorAfterSeconds = 30f; // wait above this sits on the unit floor

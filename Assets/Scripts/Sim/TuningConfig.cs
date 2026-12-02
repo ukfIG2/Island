@@ -27,6 +27,7 @@ namespace ResortEmpire.Sim
         public int ResortValuePerStar = 5;            // TUNING — spec leaves the exact gain open
         public int ResortValuePerUpgrade = 20;        // TUNING — GDD: Resort Value grows with buildings and upgrades, never decreases
         public int ResortValuePerUnlock = 50;         // TUNING — same rule; a new building counts more than a level
+        public int ReputationPerWaveStar = 1;         // P5 / Q-31: a finished wave adds its stars; never spent, never falls
 
         public int BottleneckThresholdUnits = 4;      // queued units, seated do not count
         public float BottleneckHysteresisSeconds = 3f;

@@ -95,7 +95,8 @@ namespace ResortEmpire.Sim.Tests
             var levels = new int[n];
             var hasWorker = new bool[n];
             for (int i = 0; i < n; i++) { ids[i] = r.Buildings[i].Id; levels[i] = r.Buildings[i].Level; hasWorker[i] = r.Buildings[i].HasWorker; }
-            return ResortState.Restore(T, r.Coins, r.Energy, r.ResortValue, r.WavesCompleted, r.Workers, ids, levels, hasWorker, r.StarsEarned);
+            return ResortState.Restore(T, r.Coins, r.Energy, r.ResortValue, r.WavesCompleted, r.Workers, ids, levels, hasWorker, r.StarsEarned,
+                r.Reputation);
         }
 
         // A deep copy that passes every number through a function, so a test can make the numbers lossy.

@@ -544,6 +544,7 @@ namespace ResortEmpire.Sim
                 MidpointRounding.AwayFromZero);
             r.EnergyEarned = _t.EnergyDropByStars[r.Stars - 1];
             r.ResortValueGain = r.Stars * _t.ResortValuePerStar;
+            r.ReputationEarned = r.Stars * _t.ReputationPerWaveStar;
             Result = r;
 
             // Rewards apply to ResortState exactly once, here.
@@ -551,6 +552,7 @@ namespace ResortEmpire.Sim
             _resort.Energy += r.EnergyEarned;
             _resort.ResortValue += r.ResortValueGain;
             _resort.StarsEarned += r.Stars;
+            _resort.AddReputation(r.ReputationEarned);
             _resort.WavesCompleted = Math.Max(_resort.WavesCompleted, _wave.Index);
             _resort.InWave = false;
         }

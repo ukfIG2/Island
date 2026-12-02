@@ -26,7 +26,8 @@ namespace ResortEmpire.Game.Ui
             if (Object.FindFirstObjectByType<EventSystem>() == null)
                 new GameObject("EventSystem", typeof(EventSystem), typeof(InputSystemUIInputModule));
 
-            canvasGo.AddComponent<GameUiDriver>().Init(game, resetView, viewMoved, sitePoint, startOver, showMenu);
+            canvasGo.AddComponent<GameUiDriver>().Init(game, resetView, viewMoved, sitePoint, startOver, showMenu,
+                DeviceSettings.Store);
         }
     }
 
@@ -49,6 +50,8 @@ namespace ResortEmpire.Game.Ui
         ResumeOverlayUi _resume;
         AppShellUi _shell;
         RushPromptUi _rush;
+        CoachHints _hints;                 // CAM-55: the five first-session coach hints
+        CoachHintUi _coach;
         bool _rushHandled;                 // the prompt is offered once per wave
         WaveResult _finaleResult;          // the eighth wave's result, kept while the Resort summary is open
         readonly System.Collections.Generic.Queue<BuildingId> _dueAreas = new System.Collections.Generic.Queue<BuildingId>();
@@ -58,7 +61,7 @@ namespace ResortEmpire.Game.Ui
         float _sinceRefresh;
 
         public void Init(GameController game, System.Action resetView, System.Func<bool> viewMoved,
-            System.Func<BuildingId, Vector3?> sitePoint, System.Action startOver, bool showMenu)
+            System.Func<BuildingId, Vector3?> sitePoint, System.Action startOver, bool showMenu, ISettingsStore deviceStore)
         {
             _game = game;
             _viewMoved = viewMoved;
@@ -87,6 +90,8 @@ namespace ResortEmpire.Game.Ui
             _resume = new ResumeOverlayUi(canvas, game);
             _rush = new RushPromptUi(canvas, game, _sheet);
             _shell = new AppShellUi(canvas, game, DeviceSettings.Current, startOver);
+            _hints = new CoachHints(deviceStore, game.HasProgress);  // tests hand in a store of their own, never PlayerPrefs
+            _coach = new CoachHintUi(canvas, _hints);
             // Draw order, back to front: top bar, home, wave panel, rush prompt, sheet, resume card, upgrade suggestion, area offer, toasts, result overlay, app shell.
             _rush.Root.transform.SetAsLastSibling();
             _sheet.Root.transform.SetAsLastSibling();
@@ -96,6 +101,7 @@ namespace ResortEmpire.Game.Ui
             _finale.Root.transform.SetAsLastSibling();
             _toasts.Root.transform.SetAsLastSibling();
             _results.Root.transform.SetAsLastSibling();
+            _coach.Root.transform.SetAsLastSibling();                // beside the result card, under the menus
             _shell.BringToFront();                                   // menus, settings and confirm cover everything
             if (showMenu) _shell.OpenMainMenu();
 
@@ -108,6 +114,7 @@ namespace ResortEmpire.Game.Ui
             _game.WaveCompleted += OnWaveCompleted;
             _game.Toast += OnToast;
             _game.BuildingTapped += OnBuildingTapped;
+            _game.WorkerMoved += OnWorkerMoved;
             RefreshAll();
         }
 
@@ -119,6 +126,7 @@ namespace ResortEmpire.Game.Ui
             _game.WaveCompleted -= OnWaveCompleted;
             _game.Toast -= OnToast;
             _game.BuildingTapped -= OnBuildingTapped;
+            _game.WorkerMoved -= OnWorkerMoved;
         }
 
         void Update()
@@ -139,6 +147,14 @@ namespace ResortEmpire.Game.Ui
 
         void OnToast(string message) => _toasts.Push(message);
 
+        // CAM-55: the Worker moved, so the "line is growing" hint has done its job and the next one explains the move.
+        void OnWorkerMoved()
+        {
+            _hints.Resolve(CoachHint.Bottleneck);
+            _hints.Trigger(CoachHint.WorkerMoved);
+            RefreshAll();
+        }
+
         void OnStateChanged()
         {
             _sheet.OnStateChanged();
@@ -155,6 +171,9 @@ namespace ResortEmpire.Game.Ui
 
         void OnWaveStarted()
         {
+            _hints.Resolve(CoachHint.StartWave);
+            _hints.Resolve(CoachHint.Result);
+            _hints.Trigger(CoachHint.WavePanel);
             RememberStatuses();
             _rushHandled = false;
             _rush.Hide();
@@ -166,6 +185,10 @@ namespace ResortEmpire.Game.Ui
 
         void OnWaveCompleted(WaveResult result)
         {
+            _hints.Resolve(CoachHint.WavePanel);
+            _hints.Resolve(CoachHint.Bottleneck);
+            _hints.Resolve(CoachHint.WorkerMoved);
+            _hints.Trigger(CoachHint.Result);
             _rush.Hide();
             _sheet.Close();
             _window.Close();
@@ -179,6 +202,7 @@ namespace ResortEmpire.Game.Ui
         // Keep playing button leads on the same way (CAM-28: the waves go on).
         void OnResultClaimed(WaveResult result)
         {
+            _hints.Resolve(CoachHint.Result);
             _dueAreas.Clear();
             foreach (var area in AreaOffer.DueAfterWave(_game.Resort, _game.Tuning, result.ReputationEarned))
                 _dueAreas.Enqueue(area);
@@ -266,7 +290,11 @@ namespace ResortEmpire.Game.Ui
                 var before = _lastStatus[(int)need];
                 _lastStatus[(int)need] = now;
                 if (now == before) continue;
-                if (now == NeedStatus.Bottleneck) _toasts.Push("“" + GuestQuote(need) + "”");
+                if (now == NeedStatus.Bottleneck)
+                {
+                    _toasts.Push("“" + GuestQuote(need) + "”");
+                    _hints.Trigger(CoachHint.Bottleneck);
+                }
                 else if (now == NeedStatus.Recovering)
                     _toasts.Push(GameController.DisplayName(UiFactory.BuildingFor(need)) + " is catching up");
             }
@@ -309,6 +337,15 @@ namespace ResortEmpire.Game.Ui
             _rush.Refresh();
             _suggestion.Refresh();
             _area.Refresh();
+
+            // CAM-55: the first hint waits for the island; the hints step aside under menus, cards and the paused-wave card,
+            // and while the Worker sheet or a building window is open (the player is already doing what they ask), and
+            // come back after.
+            if (homeVisible && !_shell.IsOpen) _hints.Trigger(CoachHint.StartWave);
+            var hint = _hints.Current;
+            bool offScreen = (hint == CoachHint.StartWave && !homeVisible) || (hint == CoachHint.Result && !_results.Visible);
+            _coach.Refresh(offScreen || _shell.IsOpen || _game.IsPaused || _sheet.IsOpen || _window.IsOpen || _area.Visible
+                           || _suggestion.Visible || _finale.Visible);
         }
     }
 }

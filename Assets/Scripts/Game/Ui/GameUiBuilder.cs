@@ -51,6 +51,7 @@ namespace ResortEmpire.Game.Ui
         RushPromptUi _rush;
         bool _rushHandled;                 // the prompt is offered once per wave
         WaveResult _finaleResult;          // the eighth wave's result, kept while the Resort summary is open
+        readonly System.Collections.Generic.Queue<BuildingId> _dueAreas = new System.Collections.Generic.Queue<BuildingId>();
         Button _resetView;
         System.Func<bool> _viewMoved;
         NeedStatus[] _lastStatus;
@@ -81,6 +82,7 @@ namespace ResortEmpire.Game.Ui
             _results = new ResultOverlayUi(canvas, game, OnResultClaimed);
             _suggestion = new UpgradeSuggestionUi(canvas, game, OnSuggestionClosed);
             _area = new AreaOfferUi(canvas, game);
+            _area.Closed += ShowDueArea;                             // P25: the next area due after the same wave
             _finale = new FinaleUi(canvas, game, OnFinaleClosed);
             _resume = new ResumeOverlayUi(canvas, game);
             _rush = new RushPromptUi(canvas, game, _sheet);
@@ -177,6 +179,9 @@ namespace ResortEmpire.Game.Ui
         // Keep playing button leads on the same way (CAM-28: the waves go on).
         void OnResultClaimed(WaveResult result)
         {
+            _dueAreas.Clear();
+            foreach (var area in AreaOffer.DueAfterWave(_game.Resort, _game.Tuning, result.ReputationEarned))
+                _dueAreas.Enqueue(area);
             if (result.WaveIndex == _game.Waves.Count)
             {
                 _finaleResult = result;
@@ -199,10 +204,18 @@ namespace ResortEmpire.Game.Ui
             RefreshAll();
         }
 
+        // The areas due after the wave just claimed, one full card after the other (P25); a wave started in between, or an
+        // area built some other way, drops what is left.
         void ShowDueArea()
         {
-            var due = AreaOffer.DueAfterWave(_game.Resort, _game.Tuning);
-            if (due.HasValue) _area.Show(due.Value);
+            while (_dueAreas.Count > 0)
+            {
+                var next = _dueAreas.Dequeue();
+                if (_game.ActiveWave != null || _game.Resort.IsUnlocked(next)) continue;
+                _area.Show(next);
+                RefreshAll();
+                return;
+            }
         }
 
         // The area offer (S9) on demand: from the construction site and from the "New area available" banner (CAM-129).
@@ -237,6 +250,7 @@ namespace ResortEmpire.Game.Ui
             }
             if (_game.CurrentPhase == WavePhase.WaveComplete) return;
             if (_game.Resort.Get(building) == null) return;   // a construction site has nothing to show during a wave
+            if (!BuildingNeeds.IsWaveBuilding(building)) return;   // nor has the Spa: it takes no wave guests (CAM-46)
             _sheet.Close();
             _window.Open(building);
         }

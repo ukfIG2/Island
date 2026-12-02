@@ -8,7 +8,8 @@ namespace ResortEmpire.Sim
         public BuildingId Id;
         public int Level = 1;                     // 1-based; capacity comes from CapacityPerLevel[Level-1]
         public bool HasWorker;
-        public NeedId Serves => BuildingNeeds.Serves(Id);
+        public NeedId Serves => BuildingNeeds.Serves(Id);       // wave buildings only; check IsWaveBuilding first
+        public bool IsWaveBuilding => BuildingNeeds.IsWaveBuilding(Id);
     }
 
     // Persistent state between waves. WaveSimulation mutates it during a wave.
@@ -50,12 +51,37 @@ namespace ResortEmpire.Sim
             return null;
         }
 
+        // The new areas and their Coin prices: the Pool and the Bungalows open after waves 3 and 6, the Spa at a
+        // Reputation gate (CAM-46). -1 for a building that is there from the start.
+        public static bool IsUnlockable(BuildingId b) =>
+            b == BuildingId.Pool || b == BuildingId.Bungalows || b == BuildingId.Spa;
+
+        public static int UnlockCost(TuningConfig t, BuildingId b)
+        {
+            switch (b)
+            {
+                case BuildingId.Pool: return t.PoolUnlockCostCoins;
+                case BuildingId.Bungalows: return t.BungalowsUnlockCostCoins;
+                case BuildingId.Spa: return t.SpaUnlockCostCoins;
+                default: return -1;
+            }
+        }
+
+        // Whether the area's gate is open: its wave is done, or for the Spa, enough Reputation.
+        public bool GateOpen(BuildingId b)
+        {
+            if (b == BuildingId.Pool) return WavesCompleted >= _t.PoolEligibleAfterWave;
+            if (b == BuildingId.Bungalows) return WavesCompleted >= _t.BungalowsEligibleAfterWave;
+            if (b == BuildingId.Spa) return Reputation >= _t.SpaReputationGate;
+            return false;
+        }
+
         public bool CanUnlock(BuildingId b, out string reason)
         {
             reason = null;
-            if (b != BuildingId.Pool && b != BuildingId.Bungalows)
+            if (!IsUnlockable(b))
             {
-                reason = "Only the Pool and the Bungalows can be unlocked.";
+                reason = "Only the Pool, the Bungalows and the Spa can be unlocked.";
                 return false;
             }
             if (IsUnlocked(b))
@@ -68,13 +94,14 @@ namespace ResortEmpire.Sim
                 reason = "Unlocks are only available between waves."; // WR6
                 return false;
             }
-            int afterWave = b == BuildingId.Pool ? _t.PoolEligibleAfterWave : _t.BungalowsEligibleAfterWave;
-            if (WavesCompleted < afterWave)
+            if (!GateOpen(b))
             {
-                reason = "Complete wave " + afterWave + " first.";
+                reason = b == BuildingId.Spa
+                    ? "Reach " + _t.SpaReputationGate + " Reputation first."
+                    : "Complete wave " + (b == BuildingId.Pool ? _t.PoolEligibleAfterWave : _t.BungalowsEligibleAfterWave) + " first.";
                 return false;
             }
-            int cost = b == BuildingId.Pool ? _t.PoolUnlockCostCoins : _t.BungalowsUnlockCostCoins;
+            int cost = UnlockCost(_t, b);
             if (Coins < cost)
             {
                 reason = "Needs " + cost + " Coins.";
@@ -86,10 +113,12 @@ namespace ResortEmpire.Sim
         public bool Unlock(BuildingId b)
         {
             if (!CanUnlock(b, out _)) return false;
-            Coins -= b == BuildingId.Pool ? _t.PoolUnlockCostCoins : _t.BungalowsUnlockCostCoins;
-            // A new building arrives WITH a new worker already assigned, keeping the pool at buildings-1.
-            _buildings.Add(new BuildingState { Id = b, Level = 1, HasWorker = true });
-            Workers++;
+            Coins -= UnlockCost(_t, b);
+            // A new wave building arrives WITH a new worker already assigned, keeping Workers at wave buildings - 1.
+            // The Spa brings nobody: its Specialist is rented per VIP visit (Sprint 5).
+            bool wave = BuildingNeeds.IsWaveBuilding(b);
+            _buildings.Add(new BuildingState { Id = b, Level = 1, HasWorker = wave });
+            if (wave) Workers++;
             ResortValue += _t.ResortValuePerUnlock; // only ever grows
             return true;
         }
@@ -98,7 +127,7 @@ namespace ResortEmpire.Sim
         {
             if (InWave) return false; // WR6: upgrades only between waves
             var s = Get(b);
-            if (s == null || s.Level >= _t.CapacityPerLevel.Length) return false;
+            if (s == null || !s.IsWaveBuilding || s.Level >= _t.CapacityPerLevel.Length) return false;   // the Spa has one level (P3)
             int cost = _t.UpgradeCostCoins[s.Level - 1];
             if (Coins < cost) return false;
             Coins -= cost;
@@ -113,7 +142,7 @@ namespace ResortEmpire.Sim
             if (InWave) return false;
             var f = Get(from);
             var t = Get(to);
-            if (f == null || t == null || !f.HasWorker || t.HasWorker) return false;
+            if (f == null || t == null || !t.IsWaveBuilding || !f.HasWorker || t.HasWorker) return false;
             f.HasWorker = false;
             t.HasWorker = true;
             return true;

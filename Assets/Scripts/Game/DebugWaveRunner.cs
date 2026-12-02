@@ -212,12 +212,7 @@ namespace ResortEmpire.Game
 
         // --- helpers ------------------------------------------------------------
 
-        static BuildingId BuildingFor(NeedId need)
-        {
-            foreach (var b in AllBuildings)
-                if (BuildingNeeds.Serves(b) == need) return b;
-            return BuildingId.Reception;
-        }
+        static BuildingId BuildingFor(NeedId need) => BuildingNeeds.BuildingFor(need);
 
         static Color StatusColor(NeedStatus s)
         {

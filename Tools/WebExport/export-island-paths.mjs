@@ -115,6 +115,14 @@ try {
     destinations[need] = approach;
     services.push({ need, center: unityPoint(site.anchor), entrance: unityPoint(approach), embedded: PROPS.has(need) });
   }
+  // Buildings without wave guests need only their plot, no routes: the Spa (CAM-46) is for VIP visits.
+  const QUIET_PLOTS = { spa: 'building_9' };
+  for (const [place, plot] of Object.entries(QUIET_PLOTS)) {
+    const site = sites.find(s => s.name === plot);
+    if (!site) throw new Error(`${place}: no plot ${plot}`);
+    const approach = approaches.get(site.id) ?? site.anchor;
+    services.push({ need: place, center: unityPoint(site.anchor), entrance: unityPoint(approach), embedded: false });
+  }
   const routes = [];
   const plan = (name, from, to) => {
     // A fresh traffic per route: a second guest may not start on top of the first.

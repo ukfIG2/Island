@@ -65,7 +65,7 @@ namespace ResortEmpire.Game.Ui
             UiFactory.Place(_root, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
 
             // First on the screen, so the forecast, the banner and the building card all draw over the site labels.
-            var areas = new[] { BuildingId.Pool, BuildingId.Bungalows };
+            var areas = AreaOffer.Areas;                         // the Pool, the Bungalows and the Spa (CAM-46)
             _siteTags = new SiteTag[areas.Length];
             for (int i = 0; i < areas.Length; i++)
             {

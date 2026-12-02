@@ -11,6 +11,7 @@ namespace ResortEmpire.Game
         public BuildingId Building;
         public int FromLevel, ToLevel;
         public int SeatsBefore, SeatsAfter;
+        public float PatienceGain;        // CAM-43: seconds more guests wait calmly, from the quality tier of Lv4 and Lv5
         public int Cost;                  // Coins
         public int ValueGain;             // Resort Value
         public bool Affordable;
@@ -59,12 +60,27 @@ namespace ResortEmpire.Game
                 ToLevel = level + 1,
                 SeatsBefore = t.CapacityPerLevel[level - 1],
                 SeatsAfter = t.CapacityPerLevel[level],
+                PatienceGain = (Tier(t, level + 1) - Tier(t, level)) * t.QualityGraceSecondsPerTier,
                 Cost = cost,
                 ValueGain = t.ResortValuePerUpgrade,
                 Affordable = resort.Coins >= cost,
                 FromWorst = fromWorst,
                 Cause = fromWorst ? r.WorstNeedCause : BottleneckCause.None
             };
+        }
+
+        // The quality tier at a level (P9): 0 up to Lv3, 1 at Lv4, 2 at Lv5.
+        public static int Tier(TuningConfig t, int level)
+        {
+            var tiers = t.QualityTierPerLevel;
+            return tiers == null || tiers.Length == 0 ? 0 : tiers[Math.Min(Math.Max(level, 1), tiers.Length) - 1];
+        }
+
+        // How a quality tier reads to the player: "+4 s patience". Empty for tier 0.
+        public static string PatienceText(TuningConfig t, int level)
+        {
+            float seconds = Tier(t, level) * t.QualityGraceSecondsPerTier;
+            return seconds > 0f ? "+" + seconds.ToString("0", System.Globalization.CultureInfo.InvariantCulture) + " s patience" : "";
         }
 
         static bool CanUpgrade(ResortState resort, TuningConfig t, BuildingId building)

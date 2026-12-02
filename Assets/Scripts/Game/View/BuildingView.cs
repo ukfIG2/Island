@@ -45,6 +45,7 @@ namespace ResortEmpire.Game.View
         readonly Renderer _ringRenderer;
         readonly Transform _pipRow;
         readonly List<Renderer> _pips = new List<Renderer>();
+        readonly List<GameObject> _tierPennants = new List<GameObject>();
         readonly Transform _line;
         readonly List<GameObject> _queue = new List<GameObject>();
         readonly Material _guestMat;
@@ -162,12 +163,27 @@ namespace ResortEmpire.Game.View
             SetRing(showStatus ? status : NeedStatus.Ok, queueShown > 0, state.HasWorker, time);
         }
 
-        // Each level makes the building a little bigger and gives it the seats that level holds.
+        // Each level makes the building a little bigger and gives it the seats that level holds; Lv4 and Lv5 grow less
+        // (it must stay on its plot) and add a gold pennant on the roof for each quality tier (CAM-43).
         void ApplyLevel(int level, TuningConfig tuning)
         {
             _shownLevel = level;
-            _levelScale = 1f + 0.1f * (level - 1);
+            _levelScale = 1f + 0.1f * Mathf.Min(level - 1, 2) + 0.05f * Mathf.Max(level - 3, 0);
             _body.localScale = Vector3.one * (_bodyScale * _levelScale);
+
+            // One gold pennant on the roof per quality tier, so a Lv4 or Lv5 building reads from the island camera.
+            foreach (var pennant in _tierPennants) Object.Destroy(pennant);
+            _tierPennants.Clear();
+            int tier = ServesGuests ? UpgradeAdvice.Tier(tuning, level) : 0;
+            for (int i = 0; i < tier; i++)
+            {
+                var pennant = new GameObject("QualityTier" + (i + 1));
+                pennant.transform.SetParent(_body, false);
+                pennant.transform.localPosition = new Vector3(-0.12f + 0.24f * i, 0f, 0f);
+                Cylinder(pennant.transform, 0.012f, 0.36f, 0f, 0.62f, 0f, 0x6B4A2E);       // pole above the roof
+                Box(pennant.transform, 0.2f, 0.12f, 0.014f, 0.1f, 0.74f, 0f, 0xFFD45C);     // gold flag
+                _tierPennants.Add(pennant);
+            }
 
             int capacity = ServesGuests ? tuning.CapacityPerLevel[Mathf.Clamp(level, 1, tuning.CapacityPerLevel.Length) - 1] : 0;
             foreach (var pip in _pips) Object.Destroy(pip.gameObject);

@@ -97,5 +97,32 @@ namespace ResortEmpire.Game.Tests
                 Result(NeedId.Relax, BottleneckCause.Capacity, (NeedId.Relax, 90f)));
             Assert.IsNull(advice);
         }
+
+        // CAM-43: the Lv4 and Lv5 offers name their quality tier in seconds of patience, never as a satisfaction number.
+        [Test]
+        public void TheLv4AndLv5Offers_NameTheExtraPatience()
+        {
+            var toLv4 = UpgradeAdvice.For(Resort(9999, 3, 1, 1), T,
+                Result(NeedId.Rooms, BottleneckCause.Capacity, (NeedId.Rooms, 40f)));
+            Assert.AreEqual(4, toLv4.ToLevel);
+            Assert.AreEqual(7, toLv4.SeatsBefore);
+            Assert.AreEqual(9, toLv4.SeatsAfter);
+            Assert.AreEqual(2500, toLv4.Cost);
+            Assert.AreEqual(4f, toLv4.PatienceGain);
+
+            var toLv5 = UpgradeAdvice.For(Resort(9999, 4, 1, 1), T,
+                Result(NeedId.Rooms, BottleneckCause.Capacity, (NeedId.Rooms, 40f)));
+            Assert.AreEqual(11, toLv5.SeatsAfter);
+            Assert.AreEqual(5000, toLv5.Cost);
+            Assert.AreEqual(4f, toLv5.PatienceGain, "one more tier");
+
+            var toLv2 = UpgradeAdvice.For(Resort(9999, 1, 1, 1), T,
+                Result(NeedId.Rooms, BottleneckCause.Capacity, (NeedId.Rooms, 40f)));
+            Assert.AreEqual(0f, toLv2.PatienceGain, "seats only below Lv4");
+
+            Assert.AreEqual("", UpgradeAdvice.PatienceText(T, 3));
+            Assert.AreEqual("+4 s patience", UpgradeAdvice.PatienceText(T, 4));
+            Assert.AreEqual("+8 s patience", UpgradeAdvice.PatienceText(T, 5));
+        }
     }
 }

@@ -237,6 +237,7 @@ namespace ResortEmpire.Game.Ui
             }
             if (_game.CurrentPhase == WavePhase.WaveComplete) return;
             if (_game.Resort.Get(building) == null) return;   // a construction site has nothing to show during a wave
+            if (!BuildingNeeds.IsWaveBuilding(building)) return;   // nor has the Spa: it takes no wave guests (CAM-46)
             _sheet.Close();
             _window.Open(building);
         }

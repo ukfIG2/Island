@@ -83,7 +83,7 @@ namespace ResortEmpire.Game.Ui
             if (state == null) return null;
             if (!state.HasWorker) return _building.Value;
             foreach (var b in _game.Resort.Buildings)
-                if (!b.HasWorker) return b.Id;
+                if (b.IsWaveBuilding && !b.HasWorker) return b.Id;    // the Spa never takes a Worker (CAM-46)
             return null;
         }
 

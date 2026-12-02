@@ -307,16 +307,29 @@ namespace ResortEmpire.Game.Ui
             {
                 _upgrade.gameObject.SetActive(false);
                 _worker.gameObject.SetActive(false);
-                _cardInfo.text = UiFactory.IsPremium(BuildingNeeds.Serves(b)) ? "Locked · premium ocean view" : "Locked area";
+                bool spa = b == BuildingId.Spa;
+                _cardInfo.text = spa ? "Locked · VIP building"
+                    : UiFactory.IsPremium(BuildingNeeds.Serves(b)) ? "Locked · premium ocean view" : "Locked area";
                 int afterWave = b == BuildingId.Pool ? t.PoolEligibleAfterWave : t.BungalowsEligibleAfterWave;
-                int cost = b == BuildingId.Pool ? t.PoolUnlockCostCoins : t.BungalowsUnlockCostCoins;
+                int cost = ResortState.UnlockCost(t, b);
                 bool can = r.CanUnlock(b, out _);
                 _unlock.gameObject.SetActive(can);
                 _unlockLabel.text = "Unlock – " + cost + " Coins";
                 _cardNote.text = can ? ""
-                    : r.WavesCompleted < afterWave
-                        ? "Finish wave " + afterWave + " to unlock"
+                    : !r.GateOpen(b)
+                        ? spa ? "Reach " + t.SpaReputationGate + " Reputation to unlock" : "Finish wave " + afterWave + " to unlock"
                         : "Unlock costs " + cost + " Coins — the next waves will cover it";
+                return;
+            }
+
+            if (!state.IsWaveBuilding)
+            {
+                // CAM-46: the Spa has one level, no seats and no Worker; VIP guests come to it (Sprint 5).
+                _unlock.gameObject.SetActive(false);
+                _upgrade.gameObject.SetActive(false);
+                _worker.gameObject.SetActive(false);
+                _cardInfo.text = "VIP building · one level";
+                _cardNote.text = "VIP guests come here";
                 return;
             }
 

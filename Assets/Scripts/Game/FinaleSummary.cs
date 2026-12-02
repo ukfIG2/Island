@@ -21,7 +21,8 @@ namespace ResortEmpire.Game
                 ResortValue = resort.ResortValue
             };
             foreach (var building in resort.Buildings)
-                summary.Buildings.Add(GameController.DisplayName(building.Id) + " Lv " + building.Level);
+                summary.Buildings.Add(GameController.DisplayName(building.Id)
+                    + (building.IsWaveBuilding ? " Lv " + building.Level : ""));   // the Spa has one level (CAM-46)
             return summary;
         }
     }

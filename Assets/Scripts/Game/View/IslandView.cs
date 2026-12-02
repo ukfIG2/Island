@@ -101,9 +101,10 @@ namespace ResortEmpire.Game.View
             float time = Time.time;
             foreach (var view in _views)
             {
-                int seated = sim != null ? sim.SeatedCount(view.Need) : 0;
-                int line = sim != null ? Mathf.Max(0, sim.QueueLength(view.Need) - _guests.InTransit(view.Need)) : 0;
-                var status = sim != null ? sim.StatusOf(view.Need) : NeedStatus.Ok;
+                bool guests = sim != null && view.ServesGuests;       // the Spa has no line (CAM-46)
+                int seated = guests ? sim.SeatedCount(view.Need) : 0;
+                int line = guests ? Mathf.Max(0, sim.QueueLength(view.Need) - _guests.InTransit(view.Need)) : 0;
+                var status = guests ? sim.StatusOf(view.Need) : NeedStatus.Ok;
                 view.Sync(_game.Resort.Get(view.Id), _game.Tuning, SiteAvailable(view.Id), seated, line,
                     status, showStatus, time);
             }
@@ -123,7 +124,7 @@ namespace ResortEmpire.Game.View
                 _homeFrom = sim;
                 var needs = new List<NeedId>();
                 foreach (var view in _views)
-                    if (_game.Resort.IsUnlocked(view.Id)) needs.Add(view.Need);
+                    if (view.ServesGuests && _game.Resort.IsUnlocked(view.Id)) needs.Add(view.Need);
                 _homecoming.Clear();
                 _homecoming.AddRange(Homecoming.Plan(sim.Result.Stars, sim.Result.Perfect, needs));
                 _homecomingClock = 0f;
@@ -208,24 +209,27 @@ namespace ResortEmpire.Game.View
             }
         }
 
-        bool SiteAvailable(BuildingId id)
-        {
-            var t = _game.Tuning;
-            int done = _game.Resort.WavesCompleted;
-            if (id == BuildingId.Pool) return done >= t.PoolEligibleAfterWave;
-            if (id == BuildingId.Bungalows) return done >= t.BungalowsEligibleAfterWave;
-            return false;
-        }
+        // A construction site is marked once its gate is open: its wave is done, or for the Spa, enough Reputation.
+        bool SiteAvailable(BuildingId id) => ResortState.IsUnlockable(id) && _game.Resort.GateOpen(id);
 
-        // Each building stands where the web layout puts it (Reception on building_1, Restaurant 2, Beach Bar 3,
-        // Pool 4, Bungalows 6); its line points to where its guests' route from the beach ends.
+        // Each building stands on its plot of Ivan's layout (island-paths.json); a wave building's line points to where
+        // its guests' route from the beach ends. The Spa (plot building_9) has no guests and so no route (CAM-46).
         void AddBuilding(BuildingId id)
         {
-            string place = PlaceName(BuildingNeeds.Serves(id));
-            var arrival = _paths.Route("beach", place).Points;
-            var view = new BuildingView(transform, id, _paths.Site(place), arrival[arrival.Length - 1], GuestFigureScale);
+            bool wave = BuildingNeeds.IsWaveBuilding(id);
+            string place = wave ? PlaceName(BuildingNeeds.Serves(id)) : "spa";
+            var site = _paths.Site(place);
+            if (site == null) return;                  // a path export without this plot: the building is not drawn
+            Vector3 approach;
+            if (wave)
+            {
+                var arrival = _paths.Route("beach", place).Points;
+                approach = arrival[arrival.Length - 1];
+            }
+            else approach = site.Entrance;
+            var view = new BuildingView(transform, id, site, approach, GuestFigureScale);
             _views.Add(view);
-            _byNeed[view.Need] = view;
+            if (view.ServesGuests) _byNeed[view.Need] = view;
         }
 
         void BuildTerrain()

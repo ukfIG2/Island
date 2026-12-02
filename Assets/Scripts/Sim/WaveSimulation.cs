@@ -70,7 +70,7 @@ namespace ResortEmpire.Sim
             }
             ResolveLanes(); // preview for AwaitingWave; StartWave resolves again
 
-            foreach (BuildingId b in Enum.GetValues(typeof(BuildingId)))
+            foreach (var b in BuildingNeeds.WaveBuildings)   // the Spa has no line to speed up
                 _boosts[b] = new Boost();
         }
 
@@ -136,7 +136,7 @@ namespace ResortEmpire.Sim
             if (IsPaused || Phase == WavePhase.WaveComplete) return false;
             var f = _resort.Get(from);
             var t = _resort.Get(to);
-            if (f == null || t == null || !f.HasWorker || t.HasWorker) return false;
+            if (f == null || t == null || !t.IsWaveBuilding || !f.HasWorker || t.HasWorker) return false;
             f.HasWorker = false;
             t.HasWorker = true; // takes effect immediately, including units already seated
             HelpLanded(to);     // the building left behind keeps normal hysteresis
@@ -148,8 +148,8 @@ namespace ResortEmpire.Sim
             if (IsPaused) return false;
             if (Phase != WavePhase.WaveIncoming && Phase != WavePhase.WaveActive && Phase != WavePhase.WaveResolving)
                 return false;
-            if (!_resort.IsUnlocked(b)) return false;
-            return _boosts[b].Used < _t.MaxBoostsPerBuildingPerWave && _resort.Energy >= _t.EnergyBoostCost;
+            if (!_resort.IsUnlocked(b) || !_boosts.TryGetValue(b, out var boost)) return false;
+            return boost.Used < _t.MaxBoostsPerBuildingPerWave && _resort.Energy >= _t.EnergyBoostCost;
         }
 
         public bool UseEnergyBoost(BuildingId b)
@@ -175,10 +175,11 @@ namespace ResortEmpire.Sim
             lane.NonDecreasingSeconds = 0f;
         }
 
-        public float BoostRemaining(BuildingId b) => _boosts[b].Remaining;
+        public float BoostRemaining(BuildingId b) => _boosts.TryGetValue(b, out var boost) ? boost.Remaining : 0f;
 
-        // True once this building has used its Speed Up allowance in this wave.
-        public bool BoostSpent(BuildingId b) => _boosts[b].Used >= _t.MaxBoostsPerBuildingPerWave;
+        // True once this building has used its Speed Up allowance in this wave; always true for the Spa, which has none.
+        public bool BoostSpent(BuildingId b) =>
+            !_boosts.TryGetValue(b, out var boost) || boost.Used >= _t.MaxBoostsPerBuildingPerWave;
 
         // --- per-need queries -----------------------------------------------
 
@@ -255,7 +256,7 @@ namespace ResortEmpire.Sim
                     helpGrace = lane.HelpGrace
                 };
             }
-            var buildings = (BuildingId[])Enum.GetValues(typeof(BuildingId));
+            var buildings = BuildingNeeds.WaveBuildings;     // five entries, as in a v0.3.0 save
             snap.boosts = new BoostSnapshot[buildings.Length];
             for (int i = 0; i < buildings.Length; i++)
                 snap.boosts[i] = new BoostSnapshot { building = (int)buildings[i], used = _boosts[buildings[i]].Used, remaining = _boosts[buildings[i]].Remaining };
@@ -349,7 +350,7 @@ namespace ResortEmpire.Sim
                 foreach (var u in ls.seated) if (u == null || !Ok(u.spawn) || !Ok(u.wait) || !Ok(u.progress)) return false;
             }
 
-            var buildings = (BuildingId[])Enum.GetValues(typeof(BuildingId));
+            var buildings = BuildingNeeds.WaveBuildings;
             if (snap.boosts == null || snap.boosts.Length != buildings.Length) return false;
             for (int i = 0; i < buildings.Length; i++)
             {
@@ -365,8 +366,8 @@ namespace ResortEmpire.Sim
         {
             _rushTriggered = true;
             Lane target = null;
-            foreach (var b in _resort.Buildings)        // the unlocked building with no worker, right now
-                if (!b.HasWorker) { target = _lanes[(int)b.Serves]; break; }
+            foreach (var b in _resort.Buildings)        // the unlocked wave building with no worker, right now
+                if (b.IsWaveBuilding && !b.HasWorker) { target = _lanes[(int)b.Serves]; break; }
             if (target == null) return;
             target.Demand += _t.RushUnits;              // rush raises the displayed demand total too
             for (int j = 0; j < _t.RushUnits; j++)

@@ -285,12 +285,7 @@ namespace ResortEmpire.Game.Ui
             }
         }
 
-        public static BuildingId BuildingFor(NeedId n)
-        {
-            foreach (BuildingId b in System.Enum.GetValues(typeof(BuildingId)))
-                if (BuildingNeeds.Serves(b) == n) return b;
-            return BuildingId.Reception;
-        }
+        public static BuildingId BuildingFor(NeedId n) => BuildingNeeds.BuildingFor(n);
 
         public static Color StatusColor(NeedStatus s)
         {

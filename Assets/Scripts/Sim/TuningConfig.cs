@@ -40,6 +40,8 @@ namespace ResortEmpire.Sim
         public int BungalowsEligibleAfterWave = 6;
         public int PoolUnlockCostCoins = 1200;
         public int BungalowsUnlockCostCoins = 2500;
+        public int SpaReputationGate = 20;            // Q-47: the Spa opens at this much Reputation (was 45); easy to change
+        public int SpaUnlockCostCoins = 3000;         // P3: one level, no upgrades
 
         public int EnergyBoostCost = 3;
         public float EnergyBoostDurationSeconds = 15f;

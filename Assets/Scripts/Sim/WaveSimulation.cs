@@ -31,6 +31,7 @@ namespace ResortEmpire.Sim
             public float BottleneckSeconds;
             public float UnstaffedBottleneckSeconds;          // part of BottleneckSeconds with no Worker on the building
             public float HelpGrace;                           // AC2: no return to Bottleneck while > 0
+            public bool WorkerMovedHere;                      // CAM-144: the player moved a Worker here in this wave, still here
         }
 
         sealed class Boost
@@ -139,6 +140,8 @@ namespace ResortEmpire.Sim
             if (f == null || t == null || !t.IsWaveBuilding || !f.HasWorker || t.HasWorker) return false;
             f.HasWorker = false;
             t.HasWorker = true; // takes effect immediately, including units already seated
+            _lanes[(int)f.Serves].WorkerMovedHere = false;   // the help left with the Worker (CAM-144)
+            _lanes[(int)t.Serves].WorkerMovedHere = true;
             HelpLanded(to);     // the building left behind keeps normal hysteresis
             return true;
         }
@@ -253,7 +256,8 @@ namespace ResortEmpire.Sim
                     nonDecreasingSeconds = lane.NonDecreasingSeconds,
                     bottleneckSeconds = lane.BottleneckSeconds,
                     unstaffedBottleneckSeconds = lane.UnstaffedBottleneckSeconds,
-                    helpGrace = lane.HelpGrace
+                    helpGrace = lane.HelpGrace,
+                    workerMovedHere = lane.WorkerMovedHere
                 };
             }
             var buildings = BuildingNeeds.WaveBuildings;     // five entries, as in a v0.3.0 save
@@ -305,6 +309,7 @@ namespace ResortEmpire.Sim
                 lane.BottleneckSeconds = ls.bottleneckSeconds;
                 lane.UnstaffedBottleneckSeconds = ls.unstaffedBottleneckSeconds;
                 lane.HelpGrace = ls.helpGrace;
+                lane.WorkerMovedHere = ls.workerMovedHere;
             }
             foreach (var b in snap.boosts)
             {
@@ -453,8 +458,11 @@ namespace ResortEmpire.Sim
                             lane.Status = NeedStatus.Bottleneck;
                         break;
                     case NeedStatus.Bottleneck:
+                        // CAM-144 (Q-32 option C): a long line is "catching up" only while the player's help works on
+                        // it; a line that shrinks on its own (an empty building once guests stop coming) keeps its
+                        // warning until it is short again. The rating never reads the status, so it does not change.
                         if (q <= _t.BottleneckThresholdUnits) lane.Status = NeedStatus.Ok;
-                        else if (q < lane.PrevQueue) lane.Status = NeedStatus.Recovering;
+                        else if (q < lane.PrevQueue && Helped(lane)) lane.Status = NeedStatus.Recovering;
                         break;
                     case NeedStatus.Recovering:
                         if (q <= _t.BottleneckThresholdUnits) lane.Status = NeedStatus.Ok;
@@ -471,6 +479,11 @@ namespace ResortEmpire.Sim
                 lane.PrevQueue = q;
             }
         }
+
+        // The player's help on a line: a Worker moved there in this wave and still there, or a Speed Up running on it.
+        bool Helped(Lane lane) =>
+            lane.WorkerMovedHere
+            || (_boosts.TryGetValue(lane.Building.Id, out var boost) && boost.Remaining > 0f);
 
         void UpdatePhase()
         {

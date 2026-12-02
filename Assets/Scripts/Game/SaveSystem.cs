@@ -11,7 +11,8 @@ namespace ResortEmpire.Game
         [Serializable]
         class SaveData
         {
-            public int version = 2;      // 1: between waves only; 2: adds the time of the save and a wave in progress
+            public int version = 3;      // 1: between waves only; 2: adds the time of the save and a wave in progress;
+                                         // 3: adds Reputation (CAM-57)
             public int coins;
             public int energy;
             public int resortValue;
@@ -22,6 +23,7 @@ namespace ResortEmpire.Game
             public int[] levels;
             public bool[] hasWorker;
             public int starsEarned;      // stars of all finished waves, for the finale summary
+            public int reputation;       // CAM-57; a version-2 save has none and starts at its stars (P24)
             public long savedAtUnix;     // real time of the last save
             public bool hasWave;         // a wave was running; its snapshot is in 'wave'
             public WaveSnapshot wave;
@@ -62,6 +64,7 @@ namespace ResortEmpire.Game
                 resortValue = resort.ResortValue,
                 wavesCompleted = resort.WavesCompleted,
                 starsEarned = resort.StarsEarned,
+                reputation = resort.Reputation,
                 nextWaveIndex = nextWave,
                 savedAtUnix = DateTimeOffset.UtcNow.ToUnixTimeSeconds(),
                 hasWave = wave != null,
@@ -127,8 +130,10 @@ namespace ResortEmpire.Game
                     ids[i] = (BuildingId)data.ids[i];
                 }
 
+                // P24: a save from before Reputation (v0.3.0) gets the stars it has already earned, so nobody is set back.
+                int reputation = data.version >= 3 ? data.reputation : data.starsEarned;
                 var resort = ResortState.Restore(tuning, data.coins, data.energy, data.resortValue,
-                    data.wavesCompleted, data.workers, ids, data.levels, data.hasWorker, data.starsEarned);
+                    data.wavesCompleted, data.workers, ids, data.levels, data.hasWorker, data.starsEarned, reputation);
                 return new LoadedGame
                 {
                     Resort = resort,

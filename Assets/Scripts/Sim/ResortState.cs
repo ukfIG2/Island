@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 
 namespace ResortEmpire.Sim
@@ -23,6 +24,7 @@ namespace ResortEmpire.Sim
         public int ResortValue;
         public int WavesCompleted;
         public int StarsEarned;                   // the stars of every finished wave added up, for the finale summary
+        public int Reputation { get; private set; } // CAM-57: earned with stars (later VIPs), never spent, never falls
         public bool InWave { get; internal set; } // set by WaveSimulation
 
         ResortState(TuningConfig t) { _t = t; }
@@ -121,7 +123,8 @@ namespace ResortEmpire.Sim
         // system loads through it. Purely constructive — no costs, no gameplay rules; the caller is
         // responsible for handing in a consistent snapshot.
         public static ResortState Restore(TuningConfig t, int coins, int energy, int resortValue,
-            int wavesCompleted, int workers, BuildingId[] ids, int[] levels, bool[] hasWorker, int starsEarned = 0)
+            int wavesCompleted, int workers, BuildingId[] ids, int[] levels, bool[] hasWorker, int starsEarned = 0,
+            int reputation = 0)
         {
             var s = new ResortState(t);
             for (int i = 0; i < ids.Length; i++)
@@ -132,7 +135,14 @@ namespace ResortEmpire.Sim
             s.ResortValue = resortValue;
             s.WavesCompleted = wavesCompleted;
             s.StarsEarned = starsEarned;
+            s.Reputation = Math.Max(0, reputation);
             return s;
+        }
+
+        // CAM-57: Reputation only ever grows; nothing spends it and a negative amount changes nothing.
+        public void AddReputation(int amount)
+        {
+            if (amount > 0) Reputation += amount;
         }
 
         public void DebugGrant(int coins, int energy)

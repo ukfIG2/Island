@@ -4,7 +4,8 @@ using UnityEngine.UI;
 
 namespace ResortEmpire.Game.Ui
 {
-    // S1 header, always visible: Resort Value on the left, resort status in the middle, currencies right.
+    // S1 header, always visible: what only grows on the left (Resort Value, Reputation), resort status in the middle,
+    // what can be spent on the right (Coins, Energy).
     // The status lives inside the bar so it never covers buildings at the back of the island.
     public sealed class TopBarUi
     {
@@ -12,6 +13,7 @@ namespace ResortEmpire.Game.Ui
 
         readonly GameController _game;
         readonly Text _resortValue;
+        readonly Text _reputation;
         readonly Text _coins;
         readonly Text _energy;
         readonly Text _status;
@@ -23,6 +25,7 @@ namespace ResortEmpire.Game.Ui
             UiFactory.Place(bar.gameObject, new Vector2(0f, 1f), Vector2.one, new Vector2(12f, -72f), new Vector2(-12f, -8f));
 
             _resortValue = Group(bar.transform, "ResortValue", UiFactory.Star, Gold, new Vector2(0f, 0.5f), new Vector2(22f, 0f), 340f, 30, FontStyle.Bold);
+            _reputation = Group(bar.transform, "Reputation", UiFactory.Heart, UiFactory.ReputationColor, new Vector2(0f, 0.5f), new Vector2(380f, 0f), 260f, 28, FontStyle.Normal);
             _coins = Group(bar.transform, "Coins", UiFactory.Circle, Gold, new Vector2(1f, 0.5f), new Vector2(-470f, 0f), 220f, 28, FontStyle.Normal);
             _energy = Group(bar.transform, "Energy", UiFactory.Bolt, UiFactory.Recovering, new Vector2(1f, 0.5f), new Vector2(-230f, 0f), 210f, 28, FontStyle.Normal);
 
@@ -47,6 +50,7 @@ namespace ResortEmpire.Game.Ui
         {
             var r = _game.Resort;
             _resortValue.text = "Resort Value " + r.ResortValue;
+            _reputation.text = "Reputation " + r.Reputation;
             _coins.text = "Coins " + r.Coins;
             _energy.text = "Energy " + r.Energy;
             _status.text = StatusLine();

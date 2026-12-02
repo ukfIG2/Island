@@ -20,6 +20,7 @@ namespace ResortEmpire.Game.Ui
         public static readonly Color Neutral = Hex(0x7FB2BF);
         public static readonly Color Premium = new Color(0.94f, 0.78f, 0.37f);
         public static readonly Color WorkerHere = new Color(0.62f, 0.86f, 0.66f);   // the green of "What went well" on the result card
+        public static readonly Color ReputationColor = Hex(0xEE8FA0);                // CAM-57: the rose of the Reputation heart
 
         static Font _font;
         static Sprite _rounded;
@@ -73,6 +74,7 @@ namespace ResortEmpire.Game.Ui
         };
 
         static Sprite _arrow;
+        static Sprite _heart;
 
         static readonly Vector2[] AlertShape =
             { new Vector2(0.5f, 0.96f), new Vector2(0.03f, 0.07f), new Vector2(0.97f, 0.07f) };
@@ -80,6 +82,14 @@ namespace ResortEmpire.Game.Ui
         public static Sprite Star => _star != null ? _star : _star = MakeIcon(InStar);
         public static Sprite Bolt => _bolt != null ? _bolt : _bolt = MakeIcon((x, y) => InPolygon(BoltShape, x, y));
         public static Sprite Arrow => _arrow != null ? _arrow : _arrow = MakeIcon((x, y) => InPolygon(ArrowShape, x, y));
+
+        // CAM-57: Reputation, guests' affection for the resort, is a heart: (x² + y² − 1)³ ≤ x²y³ on a centred grid.
+        public static Sprite Heart => _heart != null ? _heart : _heart = MakeIcon((x, y) =>
+        {
+            float hx = (x - 0.5f) * 2.6f, hy = (y - 0.43f) * 2.6f;
+            float a = hx * hx + hy * hy - 1f;
+            return a * a * a - hx * hx * hy * hy * hy <= 0f;
+        });
 
         // Triangle with the exclamation mark cut out of it.
         public static Sprite Alert => _alert != null ? _alert : _alert = MakeIcon((x, y) =>

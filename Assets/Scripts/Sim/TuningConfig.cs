@@ -11,8 +11,11 @@ namespace ResortEmpire.Sim
         public float UtilizationStaffed = 1.0f;
         public float UtilizationEmpty = 0.33f;        // empty building runs slow, never zero (WR2)
 
-        public int[] CapacityPerLevel = { 3, 5, 7 };  // Lv1/2/3 seats; upgrades change ONLY this
-        public int[] UpgradeCostCoins = { 500, 1200 };// Lv1->2, Lv2->3
+        // Lv1..Lv5 seats (Q-50: Lv4 9, Lv5 11). Levels add seats and, from Lv4, a quality tier; never speed.
+        public int[] CapacityPerLevel = { 3, 5, 7, 9, 11 };
+        public int[] UpgradeCostCoins = { 500, 1200, 2500, 5000 }; // Lv1->2 .. Lv4->5, Coins only (Q-41)
+        public int[] QualityTierPerLevel = { 0, 0, 0, 1, 2 };      // P9: Lv4 = tier 1, Lv5 = tier 2
+        public float QualityGraceSecondsPerTier = 4f;              // P9: each tier lets that building's guests wait 4 s longer
 
         public float PatienceGraceSeconds = 10f;      // wait below this contributes 100 %
         public float PatienceFloorAfterSeconds = 30f; // wait above this sits on the unit floor
@@ -27,6 +30,7 @@ namespace ResortEmpire.Sim
         public int ResortValuePerStar = 5;            // TUNING — spec leaves the exact gain open
         public int ResortValuePerUpgrade = 20;        // TUNING — GDD: Resort Value grows with buildings and upgrades, never decreases
         public int ResortValuePerUnlock = 50;         // TUNING — same rule; a new building counts more than a level
+        public int ReputationPerWaveStar = 1;         // P5 / Q-31: a finished wave adds its stars; never spent, never falls
 
         public int BottleneckThresholdUnits = 4;      // queued units, seated do not count
         public float BottleneckHysteresisSeconds = 3f;
@@ -39,6 +43,8 @@ namespace ResortEmpire.Sim
         public int BungalowsEligibleAfterWave = 6;
         public int PoolUnlockCostCoins = 1200;
         public int BungalowsUnlockCostCoins = 2500;
+        public int SpaReputationGate = 20;            // Q-47: the Spa opens at this much Reputation (was 45); easy to change
+        public int SpaUnlockCostCoins = 3000;         // P3: one level, no upgrades
 
         public int EnergyBoostCost = 3;
         public float EnergyBoostDurationSeconds = 15f;

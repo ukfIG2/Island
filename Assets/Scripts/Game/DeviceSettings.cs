@@ -9,9 +9,10 @@ namespace ResortEmpire.Game
         public void Save() => PlayerPrefs.Save();
     }
 
-    // The settings of this device, kept in PlayerPrefs.
+    // The settings of this device, kept in PlayerPrefs: Sound and Music, and which coach hints were shown (CAM-55).
     public static class DeviceSettings
     {
-        public static readonly AppSettings Current = new AppSettings(new PlayerPrefsStore());
+        public static readonly ISettingsStore Store = new PlayerPrefsStore();
+        public static readonly AppSettings Current = new AppSettings(Store);
     }
 }

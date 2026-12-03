@@ -26,7 +26,7 @@ namespace ResortEmpire.Game.Ui
         // Speed Up where Energy is there, the video where it is short.
         public static void Use(GameController game, BuildingId building)
         {
-            if (game.CanOfferTestAd(building)) game.WatchTestAd();
+            if (game.CanOfferTestAd(building)) game.RequestTestAd();   // the video first (CAM-137)
             else game.Boost(building);
         }
     }

@@ -1,3 +1,5 @@
+using System;
+
 namespace ResortEmpire.Sim
 {
     public enum NeedId
@@ -15,7 +17,8 @@ namespace ResortEmpire.Sim
         Restaurant,
         BeachBar,
         Pool,
-        Bungalows
+        Bungalows,
+        Spa             // CAM-46: the VIP building; serves no wave need, has no seats and no Worker
     }
 
     // Spec (project rules §6): the calm state is AwaitingWave; the i-word is banned project-wide.
@@ -55,6 +58,12 @@ namespace ResortEmpire.Sim
 
     public static class BuildingNeeds
     {
+        // CAM-46: the buildings that serve a wave need, in enum order. The Spa is not one of them.
+        public static readonly BuildingId[] WaveBuildings =
+            { BuildingId.Reception, BuildingId.Restaurant, BuildingId.BeachBar, BuildingId.Pool, BuildingId.Bungalows };
+
+        public static bool IsWaveBuilding(BuildingId b) => b != BuildingId.Spa;
+
         // Build doc §4.5: Reception = hotel block -> Rooms; Bungalows = premium ocean huts -> OceanView.
         public static NeedId Serves(BuildingId building)
         {
@@ -65,7 +74,9 @@ namespace ResortEmpire.Sim
                 case BuildingId.BeachBar: return NeedId.Drinks;
                 case BuildingId.Pool: return NeedId.Relax;
                 case BuildingId.Bungalows: return NeedId.OceanView;
-                default: return NeedId.Rooms;
+                // The Spa has no line: a caller that reaches here skipped its IsWaveBuilding check, and must not
+                // quietly feed the Rooms line.
+                default: throw new ArgumentException(building + " serves no wave need", nameof(building));
             }
         }
 

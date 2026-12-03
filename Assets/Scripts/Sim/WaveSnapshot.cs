@@ -31,6 +31,7 @@ namespace ResortEmpire.Sim
         public float bottleneckSeconds;
         public float unstaffedBottleneckSeconds;   // part of bottleneckSeconds with no Worker on the building
         public float helpGrace;
+        public bool workerMovedHere;          // CAM-144; a v0.3.0 save has none, which reads as false
     }
 
     [Serializable]

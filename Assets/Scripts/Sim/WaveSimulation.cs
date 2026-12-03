@@ -31,6 +31,7 @@ namespace ResortEmpire.Sim
             public float BottleneckSeconds;
             public float UnstaffedBottleneckSeconds;          // part of BottleneckSeconds with no Worker on the building
             public float HelpGrace;                           // AC2: no return to Bottleneck while > 0
+            public bool WorkerMovedHere;                      // CAM-144: the player moved a Worker here in this wave, still here
         }
 
         sealed class Boost
@@ -70,7 +71,7 @@ namespace ResortEmpire.Sim
             }
             ResolveLanes(); // preview for AwaitingWave; StartWave resolves again
 
-            foreach (BuildingId b in Enum.GetValues(typeof(BuildingId)))
+            foreach (var b in BuildingNeeds.WaveBuildings)   // the Spa has no line to speed up
                 _boosts[b] = new Boost();
         }
 
@@ -136,9 +137,11 @@ namespace ResortEmpire.Sim
             if (IsPaused || Phase == WavePhase.WaveComplete) return false;
             var f = _resort.Get(from);
             var t = _resort.Get(to);
-            if (f == null || t == null || !f.HasWorker || t.HasWorker) return false;
+            if (f == null || t == null || !t.IsWaveBuilding || !f.HasWorker || t.HasWorker) return false;
             f.HasWorker = false;
             t.HasWorker = true; // takes effect immediately, including units already seated
+            _lanes[(int)f.Serves].WorkerMovedHere = false;   // the help left with the Worker (CAM-144)
+            _lanes[(int)t.Serves].WorkerMovedHere = true;
             HelpLanded(to);     // the building left behind keeps normal hysteresis
             return true;
         }
@@ -148,8 +151,8 @@ namespace ResortEmpire.Sim
             if (IsPaused) return false;
             if (Phase != WavePhase.WaveIncoming && Phase != WavePhase.WaveActive && Phase != WavePhase.WaveResolving)
                 return false;
-            if (!_resort.IsUnlocked(b)) return false;
-            return _boosts[b].Used < _t.MaxBoostsPerBuildingPerWave && _resort.Energy >= _t.EnergyBoostCost;
+            if (!_resort.IsUnlocked(b) || !_boosts.TryGetValue(b, out var boost)) return false;
+            return boost.Used < _t.MaxBoostsPerBuildingPerWave && _resort.Energy >= _t.EnergyBoostCost;
         }
 
         public bool UseEnergyBoost(BuildingId b)
@@ -175,10 +178,11 @@ namespace ResortEmpire.Sim
             lane.NonDecreasingSeconds = 0f;
         }
 
-        public float BoostRemaining(BuildingId b) => _boosts[b].Remaining;
+        public float BoostRemaining(BuildingId b) => _boosts.TryGetValue(b, out var boost) ? boost.Remaining : 0f;
 
-        // True once this building has used its Speed Up allowance in this wave.
-        public bool BoostSpent(BuildingId b) => _boosts[b].Used >= _t.MaxBoostsPerBuildingPerWave;
+        // True once this building has used its Speed Up allowance in this wave; always true for the Spa, which has none.
+        public bool BoostSpent(BuildingId b) =>
+            !_boosts.TryGetValue(b, out var boost) || boost.Used >= _t.MaxBoostsPerBuildingPerWave;
 
         // --- per-need queries -----------------------------------------------
 
@@ -252,10 +256,11 @@ namespace ResortEmpire.Sim
                     nonDecreasingSeconds = lane.NonDecreasingSeconds,
                     bottleneckSeconds = lane.BottleneckSeconds,
                     unstaffedBottleneckSeconds = lane.UnstaffedBottleneckSeconds,
-                    helpGrace = lane.HelpGrace
+                    helpGrace = lane.HelpGrace,
+                    workerMovedHere = lane.WorkerMovedHere
                 };
             }
-            var buildings = (BuildingId[])Enum.GetValues(typeof(BuildingId));
+            var buildings = BuildingNeeds.WaveBuildings;     // five entries, as in a v0.3.0 save
             snap.boosts = new BoostSnapshot[buildings.Length];
             for (int i = 0; i < buildings.Length; i++)
                 snap.boosts[i] = new BoostSnapshot { building = (int)buildings[i], used = _boosts[buildings[i]].Used, remaining = _boosts[buildings[i]].Remaining };
@@ -304,6 +309,7 @@ namespace ResortEmpire.Sim
                 lane.BottleneckSeconds = ls.bottleneckSeconds;
                 lane.UnstaffedBottleneckSeconds = ls.unstaffedBottleneckSeconds;
                 lane.HelpGrace = ls.helpGrace;
+                lane.WorkerMovedHere = ls.workerMovedHere;
             }
             foreach (var b in snap.boosts)
             {
@@ -349,7 +355,7 @@ namespace ResortEmpire.Sim
                 foreach (var u in ls.seated) if (u == null || !Ok(u.spawn) || !Ok(u.wait) || !Ok(u.progress)) return false;
             }
 
-            var buildings = (BuildingId[])Enum.GetValues(typeof(BuildingId));
+            var buildings = BuildingNeeds.WaveBuildings;
             if (snap.boosts == null || snap.boosts.Length != buildings.Length) return false;
             for (int i = 0; i < buildings.Length; i++)
             {
@@ -365,8 +371,8 @@ namespace ResortEmpire.Sim
         {
             _rushTriggered = true;
             Lane target = null;
-            foreach (var b in _resort.Buildings)        // the unlocked building with no worker, right now
-                if (!b.HasWorker) { target = _lanes[(int)b.Serves]; break; }
+            foreach (var b in _resort.Buildings)        // the unlocked wave building with no worker, right now
+                if (b.IsWaveBuilding && !b.HasWorker) { target = _lanes[(int)b.Serves]; break; }
             if (target == null) return;
             target.Demand += _t.RushUnits;              // rush raises the displayed demand total too
             for (int j = 0; j < _t.RushUnits; j++)
@@ -391,12 +397,13 @@ namespace ResortEmpire.Sim
             {
                 if (lane.Building == null) continue;
                 int capacity = _t.CapacityPerLevel[lane.Building.Level - 1];
+                int tier = _resort.QualityTier(lane.Building.Id);
                 while (lane.Queue.Count > 0 && lane.Seated.Count < capacity)
                 {
                     var u = lane.Queue.Dequeue();
                     u.Wait = Math.Max(0f, TimeInWave - u.SpawnTime); // waiting stops here
                     lane.WaitSum += u.Wait;
-                    lane.ContributionSum += Contribution(u.Wait);
+                    lane.ContributionSum += Contribution(u.Wait, tier);
                     lane.Seated.Add(u);
                 }
             }
@@ -451,8 +458,11 @@ namespace ResortEmpire.Sim
                             lane.Status = NeedStatus.Bottleneck;
                         break;
                     case NeedStatus.Bottleneck:
+                        // CAM-144 (Q-32 option C): a long line is "catching up" only while the player's help works on
+                        // it; a line that shrinks on its own (an empty building once guests stop coming) keeps its
+                        // warning until it is short again. The rating never reads the status, so it does not change.
                         if (q <= _t.BottleneckThresholdUnits) lane.Status = NeedStatus.Ok;
-                        else if (q < lane.PrevQueue) lane.Status = NeedStatus.Recovering;
+                        else if (q < lane.PrevQueue && Helped(lane)) lane.Status = NeedStatus.Recovering;
                         break;
                     case NeedStatus.Recovering:
                         if (q <= _t.BottleneckThresholdUnits) lane.Status = NeedStatus.Ok;
@@ -469,6 +479,11 @@ namespace ResortEmpire.Sim
                 lane.PrevQueue = q;
             }
         }
+
+        // The player's help on a line: a Worker moved there in this wave and still there, or a Speed Up running on it.
+        bool Helped(Lane lane) =>
+            lane.WorkerMovedHere
+            || (_boosts.TryGetValue(lane.Building.Id, out var boost) && boost.Remaining > 0f);
 
         void UpdatePhase()
         {
@@ -496,11 +511,16 @@ namespace ResortEmpire.Sim
             return true;
         }
 
-        float Contribution(float wait)
+        // P9: each quality tier of the serving building (Lv4, Lv5) shifts both patience bounds by
+        // QualityGraceSecondsPerTier, so its guests start losing satisfaction later. Tier 0 is the prototype curve.
+        float Contribution(float wait, int tier)
         {
-            if (wait <= _t.PatienceGraceSeconds) return 1f;
-            if (wait >= _t.PatienceFloorAfterSeconds) return _t.UnitFloor; // unit never leaves
-            float f = (wait - _t.PatienceGraceSeconds) / (_t.PatienceFloorAfterSeconds - _t.PatienceGraceSeconds);
+            float extra = tier * _t.QualityGraceSecondsPerTier;
+            float grace = _t.PatienceGraceSeconds + extra;
+            float floorAfter = _t.PatienceFloorAfterSeconds + extra;
+            if (wait <= grace) return 1f;
+            if (wait >= floorAfter) return _t.UnitFloor; // unit never leaves
+            float f = (wait - grace) / (floorAfter - grace);
             return 1f + f * (_t.UnitFloor - 1f);
         }
 
@@ -544,6 +564,7 @@ namespace ResortEmpire.Sim
                 MidpointRounding.AwayFromZero);
             r.EnergyEarned = _t.EnergyDropByStars[r.Stars - 1];
             r.ResortValueGain = r.Stars * _t.ResortValuePerStar;
+            r.ReputationEarned = r.Stars * _t.ReputationPerWaveStar;
             Result = r;
 
             // Rewards apply to ResortState exactly once, here.
@@ -551,6 +572,7 @@ namespace ResortEmpire.Sim
             _resort.Energy += r.EnergyEarned;
             _resort.ResortValue += r.ResortValueGain;
             _resort.StarsEarned += r.Stars;
+            _resort.AddReputation(r.ReputationEarned);
             _resort.WavesCompleted = Math.Max(_resort.WavesCompleted, _wave.Index);
             _resort.InWave = false;
         }

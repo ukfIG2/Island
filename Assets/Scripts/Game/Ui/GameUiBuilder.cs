@@ -26,7 +26,8 @@ namespace ResortEmpire.Game.Ui
             if (Object.FindFirstObjectByType<EventSystem>() == null)
                 new GameObject("EventSystem", typeof(EventSystem), typeof(InputSystemUIInputModule));
 
-            canvasGo.AddComponent<GameUiDriver>().Init(game, resetView, viewMoved, sitePoint, startOver, showMenu);
+            canvasGo.AddComponent<GameUiDriver>().Init(game, resetView, viewMoved, sitePoint, startOver, showMenu,
+                DeviceSettings.Store);
         }
     }
 
@@ -49,15 +50,19 @@ namespace ResortEmpire.Game.Ui
         ResumeOverlayUi _resume;
         AppShellUi _shell;
         RushPromptUi _rush;
+        CoachHints _hints;                 // CAM-55: the five first-session coach hints
+        CoachHintUi _coach;
+        TestVideoUi _video;                // CAM-137: the test rewarded video
         bool _rushHandled;                 // the prompt is offered once per wave
         WaveResult _finaleResult;          // the eighth wave's result, kept while the Resort summary is open
+        readonly System.Collections.Generic.Queue<BuildingId> _dueAreas = new System.Collections.Generic.Queue<BuildingId>();
         Button _resetView;
         System.Func<bool> _viewMoved;
         NeedStatus[] _lastStatus;
         float _sinceRefresh;
 
         public void Init(GameController game, System.Action resetView, System.Func<bool> viewMoved,
-            System.Func<BuildingId, Vector3?> sitePoint, System.Action startOver, bool showMenu)
+            System.Func<BuildingId, Vector3?> sitePoint, System.Action startOver, bool showMenu, ISettingsStore deviceStore)
         {
             _game = game;
             _viewMoved = viewMoved;
@@ -81,10 +86,14 @@ namespace ResortEmpire.Game.Ui
             _results = new ResultOverlayUi(canvas, game, OnResultClaimed);
             _suggestion = new UpgradeSuggestionUi(canvas, game, OnSuggestionClosed);
             _area = new AreaOfferUi(canvas, game);
+            _area.Closed += ShowDueArea;                             // P25: the next area due after the same wave
             _finale = new FinaleUi(canvas, game, OnFinaleClosed);
             _resume = new ResumeOverlayUi(canvas, game);
             _rush = new RushPromptUi(canvas, game, _sheet);
             _shell = new AppShellUi(canvas, game, DeviceSettings.Current, startOver);
+            _hints = new CoachHints(deviceStore, game.HasProgress);  // tests hand in a store of their own, never PlayerPrefs
+            _coach = new CoachHintUi(canvas, _hints);
+            _video = new TestVideoUi(canvas, game);
             // Draw order, back to front: top bar, home, wave panel, rush prompt, sheet, resume card, upgrade suggestion, area offer, toasts, result overlay, app shell.
             _rush.Root.transform.SetAsLastSibling();
             _sheet.Root.transform.SetAsLastSibling();
@@ -94,6 +103,8 @@ namespace ResortEmpire.Game.Ui
             _finale.Root.transform.SetAsLastSibling();
             _toasts.Root.transform.SetAsLastSibling();
             _results.Root.transform.SetAsLastSibling();
+            _coach.Root.transform.SetAsLastSibling();                // beside the result card, under the menus
+            _video.Root.transform.SetAsLastSibling();                // the test video covers the game, not the menus
             _shell.BringToFront();                                   // menus, settings and confirm cover everything
             if (showMenu) _shell.OpenMainMenu();
 
@@ -106,6 +117,8 @@ namespace ResortEmpire.Game.Ui
             _game.WaveCompleted += OnWaveCompleted;
             _game.Toast += OnToast;
             _game.BuildingTapped += OnBuildingTapped;
+            _game.WorkerMoved += OnWorkerMoved;
+            _game.TestAdRequested += OnTestAdRequested;
             RefreshAll();
         }
 
@@ -117,11 +130,14 @@ namespace ResortEmpire.Game.Ui
             _game.WaveCompleted -= OnWaveCompleted;
             _game.Toast -= OnToast;
             _game.BuildingTapped -= OnBuildingTapped;
+            _game.WorkerMoved -= OnWorkerMoved;
+            _game.TestAdRequested -= OnTestAdRequested;
         }
 
         void Update()
         {
             if (_game == null) return;
+            _video.Tick(Time.unscaledDeltaTime);                   // real seconds: game speed never shortens the video
             _toasts.Tick(Time.deltaTime);
             _rush.Tick(Time.deltaTime);
             bool moved = _viewMoved();
@@ -136,6 +152,22 @@ namespace ResortEmpire.Game.Ui
         }
 
         void OnToast(string message) => _toasts.Push(message);
+
+        void OnTestAdRequested()
+        {
+            _sheet.Close();
+            _window.Close();
+            _video.Open();
+            RefreshAll();
+        }
+
+        // CAM-55: the Worker moved, so the "line is growing" hint has done its job and the next one explains the move.
+        void OnWorkerMoved()
+        {
+            _hints.Resolve(CoachHint.Bottleneck);
+            _hints.Trigger(CoachHint.WorkerMoved);
+            RefreshAll();
+        }
 
         void OnStateChanged()
         {
@@ -153,6 +185,9 @@ namespace ResortEmpire.Game.Ui
 
         void OnWaveStarted()
         {
+            _hints.Resolve(CoachHint.StartWave);
+            _hints.Resolve(CoachHint.Result);
+            _hints.Trigger(CoachHint.WavePanel);
             RememberStatuses();
             _rushHandled = false;
             _rush.Hide();
@@ -164,6 +199,10 @@ namespace ResortEmpire.Game.Ui
 
         void OnWaveCompleted(WaveResult result)
         {
+            _hints.Resolve(CoachHint.WavePanel);
+            _hints.Resolve(CoachHint.Bottleneck);
+            _hints.Resolve(CoachHint.WorkerMoved);
+            _hints.Trigger(CoachHint.Result);
             _rush.Hide();
             _sheet.Close();
             _window.Close();
@@ -177,6 +216,10 @@ namespace ResortEmpire.Game.Ui
         // Keep playing button leads on the same way (CAM-28: the waves go on).
         void OnResultClaimed(WaveResult result)
         {
+            _hints.Resolve(CoachHint.Result);
+            _dueAreas.Clear();
+            foreach (var area in AreaOffer.DueAfterWave(_game.Resort, _game.Tuning, result.ReputationEarned))
+                _dueAreas.Enqueue(area);
             if (result.WaveIndex == _game.Waves.Count)
             {
                 _finaleResult = result;
@@ -199,10 +242,18 @@ namespace ResortEmpire.Game.Ui
             RefreshAll();
         }
 
+        // The areas due after the wave just claimed, one full card after the other (P25); a wave started in between, or an
+        // area built some other way, drops what is left.
         void ShowDueArea()
         {
-            var due = AreaOffer.DueAfterWave(_game.Resort, _game.Tuning);
-            if (due.HasValue) _area.Show(due.Value);
+            while (_dueAreas.Count > 0)
+            {
+                var next = _dueAreas.Dequeue();
+                if (_game.ActiveWave != null || _game.Resort.IsUnlocked(next)) continue;
+                _area.Show(next);
+                RefreshAll();
+                return;
+            }
         }
 
         // The area offer (S9) on demand: from the construction site and from the "New area available" banner (CAM-129).
@@ -237,6 +288,7 @@ namespace ResortEmpire.Game.Ui
             }
             if (_game.CurrentPhase == WavePhase.WaveComplete) return;
             if (_game.Resort.Get(building) == null) return;   // a construction site has nothing to show during a wave
+            if (!BuildingNeeds.IsWaveBuilding(building)) return;   // nor has the Spa: it takes no wave guests (CAM-46)
             _sheet.Close();
             _window.Open(building);
         }
@@ -252,7 +304,11 @@ namespace ResortEmpire.Game.Ui
                 var before = _lastStatus[(int)need];
                 _lastStatus[(int)need] = now;
                 if (now == before) continue;
-                if (now == NeedStatus.Bottleneck) _toasts.Push("“" + GuestQuote(need) + "”");
+                if (now == NeedStatus.Bottleneck)
+                {
+                    _toasts.Push("“" + GuestQuote(need) + "”");
+                    _hints.Trigger(CoachHint.Bottleneck);
+                }
                 else if (now == NeedStatus.Recovering)
                     _toasts.Push(GameController.DisplayName(UiFactory.BuildingFor(need)) + " is catching up");
             }
@@ -291,10 +347,19 @@ namespace ResortEmpire.Game.Ui
             if (waveRunning) _needs.Refresh();
             if (waveRunning) _window.Refresh();
             else _window.Close();
-            _resume.Refresh(_shell.IsOpen);
+            _resume.Refresh(_shell.IsOpen || _video.Showing);       // the video pauses the wave; its card waits behind it
             _rush.Refresh();
             _suggestion.Refresh();
             _area.Refresh();
+
+            // CAM-55: the first hint waits for the island; the hints step aside under menus, cards and the paused-wave card,
+            // and while the Worker sheet or a building window is open (the player is already doing what they ask), and
+            // come back after.
+            if (homeVisible && !_shell.IsOpen) _hints.Trigger(CoachHint.StartWave);
+            var hint = _hints.Current;
+            bool offScreen = (hint == CoachHint.StartWave && !homeVisible) || (hint == CoachHint.Result && !_results.Visible);
+            _coach.Refresh(offScreen || _shell.IsOpen || _game.IsPaused || _video.Showing || _sheet.IsOpen || _window.IsOpen || _area.Visible
+                           || _suggestion.Visible || _finale.Visible);
         }
     }
 }

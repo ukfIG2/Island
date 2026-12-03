@@ -25,6 +25,9 @@ namespace ResortEmpire.Game.Ui
         public GameObject Root => _root;
         public bool Visible => _root.activeSelf;
 
+        // Raised when the card closes, built or not, so the next area due after the same wave can follow (P25).
+        public event System.Action Closed;
+
         public AreaOfferUi(Transform canvas, GameController game)
         {
             _game = game;
@@ -90,11 +93,21 @@ namespace ResortEmpire.Game.Ui
                 return;
             }
             string name = GameController.DisplayName(_building);
-            string need = ResultText.NeedName(offer.Need);
             _title.text = name;
-            _adds.text = "Adds the " + need + " need";
-            _body.text = (offer.DebutWave > 0 ? need + " guests start to arrive in wave " + offer.DebutWave + ". " : "")
-                + "One Worker comes with the " + name + ", so no other building is left empty.";
+            if (offer.Need.HasValue)
+            {
+                string need = ResultText.NeedName(offer.Need.Value);
+                _adds.text = "Adds the " + need + " need";
+                _body.text = (offer.DebutWave > 0 ? need + " guests start to arrive in wave " + offer.DebutWave + ". " : "")
+                    + "One Worker comes with the " + name + ", so no other building is left empty.";
+            }
+            else
+            {
+                // CAM-46: the Spa serves no wave guests, so it brings no Worker and leaves the wave buildings as they are.
+                _adds.text = "A place for VIP guests";
+                _body.text = "VIP guests come once the Spa is built. It needs no Worker of its own: "
+                    + "a Spa Therapist is rented for each VIP visit.";
+            }
             _cost.text = offer.Cost.ToString();
 
             _costRow.SetActive(offer.State != AreaState.Unlocked);
@@ -103,7 +116,11 @@ namespace ResortEmpire.Game.Ui
             switch (offer.State)
             {
                 case AreaState.NotAffordable: _chipText.text = "Missing " + offer.Missing + " Coins"; break;
-                case AreaState.Locked: _chipText.text = "Complete wave " + offer.EligibleAfterWave + " first"; break;
+                case AreaState.Locked:
+                    _chipText.text = offer.ReputationGate > 0
+                        ? "Reach " + offer.ReputationGate + " Reputation first"
+                        : "Complete wave " + offer.EligibleAfterWave + " first";
+                    break;
                 case AreaState.Unlocked: _chipText.text = "Built"; break;
             }
         }
@@ -113,6 +130,11 @@ namespace ResortEmpire.Game.Ui
             if (_game.Unlock(_building)) Close();
         }
 
-        void Close() => _root.SetActive(false);
+        void Close()
+        {
+            bool wasOpen = _root.activeSelf;
+            _root.SetActive(false);
+            if (wasOpen) Closed?.Invoke();
+        }
     }
 }

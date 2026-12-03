@@ -26,12 +26,14 @@ namespace ResortEmpire.Game.View
         static readonly Color RingBottleneck = ViewKit.Hex(0xC0392B);
         static readonly Color RingRecovering = ViewKit.Hex(0xE3B23C);
         static readonly Color PipEmpty = ViewKit.Hex(0xF2EEE6);
+        static readonly Color RingVip = ViewKit.Hex(0xB9A6DA);      // CAM-46: the Spa's calm lavender, it has no line
         static readonly Color SiteMarkerLocked = ViewKit.Hex(0x9A9A93);
         static readonly Color SiteMarkerAvailable = ViewKit.Hex(0xE8743B);
         static readonly Vector3 GuestScale = new Vector3(0.28f, 0.32f, 0.28f);
 
         public readonly BuildingId Id;
-        public readonly NeedId Need;
+        public readonly bool ServesGuests;  // false for the Spa (CAM-46): no seats, no line, no Worker
+        public readonly NeedId Need;        // meaningful only when ServesGuests
 
         readonly Transform _root;
         readonly Transform _body;
@@ -43,6 +45,7 @@ namespace ResortEmpire.Game.View
         readonly Renderer _ringRenderer;
         readonly Transform _pipRow;
         readonly List<Renderer> _pips = new List<Renderer>();
+        readonly List<GameObject> _tierPennants = new List<GameObject>();
         readonly Transform _line;
         readonly List<GameObject> _queue = new List<GameObject>();
         readonly Material _guestMat;
@@ -57,7 +60,8 @@ namespace ResortEmpire.Game.View
         public BuildingView(Transform parent, BuildingId id, IslandPaths.Site site, Vector3 approach, float guestSize)
         {
             Id = id;
-            Need = BuildingNeeds.Serves(id);
+            ServesGuests = BuildingNeeds.IsWaveBuilding(id);
+            Need = ServesGuests ? BuildingNeeds.Serves(id) : NeedId.Rooms;
             _guestMat = ViewKit.Mat(UiFactory.NeedColor(Need));
             _guestScale = GuestScale * guestSize;
             _guestSpacing = _guestScale.x * 1.25f;
@@ -150,18 +154,38 @@ namespace ResortEmpire.Game.View
             for (int i = 0; i < _pips.Count; i++)
                 _pips[i].sharedMaterial = i < seated ? _guestMat : ViewKit.Mat(PipEmpty);
 
+            if (!ServesGuests)
+            {
+                _ringRenderer.sharedMaterial = ViewKit.Mat(RingVip);
+                return;
+            }
             SetQueue(queueShown);
             SetRing(showStatus ? status : NeedStatus.Ok, queueShown > 0, state.HasWorker, time);
         }
 
-        // Each level makes the building a little bigger and gives it the seats that level holds.
+        // Each level makes the building a little bigger and gives it the seats that level holds; Lv4 and Lv5 grow less
+        // (it must stay on its plot) and add a gold pennant on the roof for each quality tier (CAM-43).
         void ApplyLevel(int level, TuningConfig tuning)
         {
             _shownLevel = level;
-            _levelScale = 1f + 0.1f * (level - 1);
+            _levelScale = 1f + 0.1f * Mathf.Min(level - 1, 2) + 0.05f * Mathf.Max(level - 3, 0);
             _body.localScale = Vector3.one * (_bodyScale * _levelScale);
 
-            int capacity = tuning.CapacityPerLevel[Mathf.Clamp(level, 1, tuning.CapacityPerLevel.Length) - 1];
+            // One gold pennant on the roof per quality tier, so a Lv4 or Lv5 building reads from the island camera.
+            foreach (var pennant in _tierPennants) Object.Destroy(pennant);
+            _tierPennants.Clear();
+            int tier = ServesGuests ? UpgradeAdvice.Tier(tuning, level) : 0;
+            for (int i = 0; i < tier; i++)
+            {
+                var pennant = new GameObject("QualityTier" + (i + 1));
+                pennant.transform.SetParent(_body, false);
+                pennant.transform.localPosition = new Vector3(-0.12f + 0.24f * i, 0f, 0f);
+                Cylinder(pennant.transform, 0.012f, 0.36f, 0f, 0.62f, 0f, 0x6B4A2E);       // pole above the roof
+                Box(pennant.transform, 0.2f, 0.12f, 0.014f, 0.1f, 0.74f, 0f, 0xFFD45C);     // gold flag
+                _tierPennants.Add(pennant);
+            }
+
+            int capacity = ServesGuests ? tuning.CapacityPerLevel[Mathf.Clamp(level, 1, tuning.CapacityPerLevel.Length) - 1] : 0;
             foreach (var pip in _pips) Object.Destroy(pip.gameObject);
             _pips.Clear();
             for (int i = 0; i < capacity; i++)
@@ -263,6 +287,18 @@ namespace ResortEmpire.Game.View
                             new Vector3(0.24f, 0.045f, 0.085f), ViewKit.Hex(0xEFE1B3), collider: false);
                         lounger.transform.localRotation = Quaternion.Euler(0f, 0f, 0.10f * Mathf.Rad2Deg);
                     }
+                    return;
+
+                case BuildingId.Spa: // CAM-46: a calm pavilion over a small round plunge pool, with two treatment beds
+                    Box(body, 0.74f, 0.08f, 0.56f, 0f, 0.04f, 0f, 0xD8C3A5);                    // stone deck
+                    Cylinder(body, 0.15f, 0.012f, 0.16f, 0.086f, 0.06f, 0x6EC6D9);              // plunge pool
+                    foreach (var p in new[] { new Vector2(-0.31f, -0.22f), new Vector2(0.31f, -0.22f),
+                                 new Vector2(-0.31f, 0.22f), new Vector2(0.31f, 0.22f) })
+                        Box(body, 0.035f, 0.40f, 0.035f, p.x, 0.28f, p.y, 0x7A5A40);
+                    Box(body, 0.70f, 0.04f, 0.52f, 0f, 0.49f, 0f, 0xEDE4D3);                    // pale canopy
+                    Box(body, 0.46f, 0.035f, 0.30f, 0f, 0.53f, 0f, 0xB9A6DA);                   // lavender roof crown
+                    foreach (float z in new[] { -0.12f, 0.12f })
+                        Box(body, 0.22f, 0.05f, 0.09f, -0.17f, 0.11f, z, 0xF4ECDC);              // treatment beds
                     return;
 
                 default: // Bungalows: hotel terrace with a canopy, a rail and a table

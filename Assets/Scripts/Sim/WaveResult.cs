@@ -12,6 +12,7 @@ namespace ResortEmpire.Sim
         public int CoinsEarned;
         public int EnergyEarned;
         public int ResortValueGain;
+        public int ReputationEarned;   // CAM-57: the wave's stars
         public int TotalUnits;
         public Dictionary<NeedId, float> AverageWaitByNeed;
         public NeedId? WorstNeed;      // longest total Bottleneck time — the upgrade hint

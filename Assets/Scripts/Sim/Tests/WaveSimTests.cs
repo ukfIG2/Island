@@ -66,7 +66,7 @@ namespace ResortEmpire.Sim.Tests
 
         static BuildingId BuildingFor(NeedId need)
         {
-            foreach (BuildingId b in Enum.GetValues(typeof(BuildingId)))
+            foreach (var b in BuildingNeeds.WaveBuildings)
                 if (BuildingNeeds.Serves(b) == need) return b;
             throw new InvalidOperationException("no building serves " + need);
         }
@@ -110,7 +110,7 @@ namespace ResortEmpire.Sim.Tests
                 ids.Length - 1, ids, levels, staffed);
         }
 
-        static BuildingId[] AllBuildings => (BuildingId[])Enum.GetValues(typeof(BuildingId));
+        static BuildingId[] AllBuildings => BuildingNeeds.WaveBuildings;   // the Spa (CAM-46) takes no wave guests
 
         static void TickUntilBottleneck(WaveSimulation sim, NeedId need, int minQueue)
         {
@@ -279,11 +279,11 @@ namespace ResortEmpire.Sim.Tests
             Assert.IsTrue(resort.Unlock(BuildingId.Pool));
             Assert.IsTrue(resort.Unlock(BuildingId.Bungalows));
 
-            int buildingCount = Enum.GetValues(typeof(BuildingId)).Length;
+            int buildingCount = BuildingNeeds.WaveBuildings.Length;
             Assert.AreEqual(buildingCount - 1, resort.Workers); // pool stays buildings-1, never equal
 
             resort.DebugGrant(buildingCount * (t.UpgradeCostCoins[0] + t.UpgradeCostCoins[1]), 0);
-            foreach (BuildingId b in Enum.GetValues(typeof(BuildingId)))
+            foreach (var b in BuildingNeeds.WaveBuildings)
             {
                 Assert.IsTrue(resort.Upgrade(b), b + " Lv1->2");
                 Assert.IsTrue(resort.Upgrade(b), b + " Lv2->3");
@@ -772,7 +772,8 @@ namespace ResortEmpire.Sim.Tests
             AssertUnlockRefused(r, BuildingId.Pool, "already unlocked");
 
             // exact upgrade costs, then the level cap and a short purse refuse without charging
-            r.Coins = t.UpgradeCostCoins[0] + t.UpgradeCostCoins[1] + 7;
+            r.Coins = 7;
+            foreach (int cost in t.UpgradeCostCoins) r.Coins += cost;   // every level up to the top (Lv5 since CAM-43)
             var reception = r.Get(BuildingId.Reception);
             for (int level = 1; level < t.CapacityPerLevel.Length; level++)
             {

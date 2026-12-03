@@ -61,11 +61,11 @@ namespace ResortEmpire.Game.Tests
         [Test]
         public void AnAreaIsShownOnItsOwnOnlyRightAfterTheWaveThatMakesItAvailable()
         {
-            Assert.IsNull(AreaOffer.DueAfterWave(Resort(2, 0), T));
-            Assert.AreEqual(BuildingId.Pool, AreaOffer.DueAfterWave(Resort(3, 0), T));
-            Assert.IsNull(AreaOffer.DueAfterWave(Resort(4, 5000), T), "skipped at wave 3: it waits at its construction site");
-            Assert.AreEqual(BuildingId.Bungalows, AreaOffer.DueAfterWave(Resort(6, 0), T));
-            Assert.IsNull(AreaOffer.DueAfterWave(Resort(7, 0), T));
+            CollectionAssert.IsEmpty(AreaOffer.DueAfterWave(Resort(2, 0), T, 3));
+            CollectionAssert.AreEqual(new[] { BuildingId.Pool }, AreaOffer.DueAfterWave(Resort(3, 0), T, 3));
+            CollectionAssert.IsEmpty(AreaOffer.DueAfterWave(Resort(4, 5000), T, 3), "skipped at wave 3: it waits at its construction site");
+            CollectionAssert.AreEqual(new[] { BuildingId.Bungalows }, AreaOffer.DueAfterWave(Resort(6, 0), T, 3));
+            CollectionAssert.IsEmpty(AreaOffer.DueAfterWave(Resort(7, 0), T, 3));
         }
 
         [Test]
@@ -73,7 +73,7 @@ namespace ResortEmpire.Game.Tests
         {
             var resort = Resort(3, 5000);
             Assert.IsTrue(resort.Unlock(BuildingId.Pool));
-            Assert.IsNull(AreaOffer.DueAfterWave(resort, T));
+            CollectionAssert.IsEmpty(AreaOffer.DueAfterWave(resort, T, 3));
         }
 
         // CAM-129: the banner opens the area that waits, the Pool first, for as long as it waits.

@@ -118,7 +118,8 @@ namespace ResortEmpire.Game.Ui
         {
             if (_game.CanOfferTestAd(_building)) // only when Energy is short, so Speed Up was not possible
             {
-                _game.WatchTestAd();             // the prompt stays: Speed Up is now affordable right here
+                _game.RequestTestAd();           // the video plays first (CAM-137); the prompt stays, and once the
+                                                 // Energy has come, Speed Up is affordable right here
                 Refresh();
                 return;
             }

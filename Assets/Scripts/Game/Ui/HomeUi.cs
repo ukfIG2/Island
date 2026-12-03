@@ -65,7 +65,7 @@ namespace ResortEmpire.Game.Ui
             UiFactory.Place(_root, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
 
             // First on the screen, so the forecast, the banner and the building card all draw over the site labels.
-            var areas = new[] { BuildingId.Pool, BuildingId.Bungalows };
+            var areas = AreaOffer.Areas;                         // the Pool, the Bungalows and the Spa (CAM-46)
             _siteTags = new SiteTag[areas.Length];
             for (int i = 0; i < areas.Length; i++)
             {
@@ -135,6 +135,12 @@ namespace ResortEmpire.Game.Ui
 
             _cardInfo = UiFactory.Label(_card.transform, "Info", "", 24, UiFactory.CreamDim);
             UiFactory.Place(_cardInfo.gameObject, new Vector2(0f, 1f), Vector2.one, new Vector2(24f, -96f), new Vector2(-24f, -62f));
+            // A Lv5 Bungalows line ("Lv 5 · 11 seats · +8 s patience · premium") shrinks a little rather than run off the card.
+            _cardInfo.horizontalOverflow = HorizontalWrapMode.Wrap;
+            _cardInfo.verticalOverflow = VerticalWrapMode.Truncate;
+            _cardInfo.resizeTextForBestFit = true;
+            _cardInfo.resizeTextMinSize = 18;
+            _cardInfo.resizeTextMaxSize = 24;
 
             _upgrade = UiFactory.TextButton(_card.transform, "Upgrade", "", 26, UiFactory.Positive, UiFactory.Cream, OnUpgrade);
             UiFactory.Place(_upgrade.gameObject, new Vector2(0f, 1f), Vector2.one, new Vector2(24f, -164f), new Vector2(-24f, -106f));
@@ -307,21 +313,36 @@ namespace ResortEmpire.Game.Ui
             {
                 _upgrade.gameObject.SetActive(false);
                 _worker.gameObject.SetActive(false);
-                _cardInfo.text = UiFactory.IsPremium(BuildingNeeds.Serves(b)) ? "Locked · premium ocean view" : "Locked area";
+                bool spa = b == BuildingId.Spa;
+                _cardInfo.text = spa ? "Locked · VIP building"
+                    : UiFactory.IsPremium(BuildingNeeds.Serves(b)) ? "Locked · premium ocean view" : "Locked area";
                 int afterWave = b == BuildingId.Pool ? t.PoolEligibleAfterWave : t.BungalowsEligibleAfterWave;
-                int cost = b == BuildingId.Pool ? t.PoolUnlockCostCoins : t.BungalowsUnlockCostCoins;
+                int cost = ResortState.UnlockCost(t, b);
                 bool can = r.CanUnlock(b, out _);
                 _unlock.gameObject.SetActive(can);
                 _unlockLabel.text = "Unlock – " + cost + " Coins";
                 _cardNote.text = can ? ""
-                    : r.WavesCompleted < afterWave
-                        ? "Finish wave " + afterWave + " to unlock"
+                    : !r.GateOpen(b)
+                        ? spa ? "Reach " + t.SpaReputationGate + " Reputation to unlock" : "Finish wave " + afterWave + " to unlock"
                         : "Unlock costs " + cost + " Coins — the next waves will cover it";
                 return;
             }
 
+            if (!state.IsWaveBuilding)
+            {
+                // CAM-46: the Spa has one level, no seats and no Worker; VIP guests come to it (Sprint 5).
+                _unlock.gameObject.SetActive(false);
+                _upgrade.gameObject.SetActive(false);
+                _worker.gameObject.SetActive(false);
+                _cardInfo.text = "VIP building · one level";
+                _cardNote.text = "VIP guests come here";
+                return;
+            }
+
             _unlock.gameObject.SetActive(false);
+            string patience = UpgradeAdvice.PatienceText(t, state.Level);   // CAM-43: the Lv4 and Lv5 quality tier
             _cardInfo.text = "Lv " + state.Level + " · " + t.CapacityPerLevel[state.Level - 1] + " seats"
+                + (patience.Length > 0 ? " · " + patience : "")
                 + (UiFactory.IsPremium(BuildingNeeds.Serves(b)) ? " · premium" : "");
             bool maxed = state.Level >= t.CapacityPerLevel.Length;
             int upCost = maxed ? 0 : t.UpgradeCostCoins[state.Level - 1];

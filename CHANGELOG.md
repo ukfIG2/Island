@@ -2,6 +2,45 @@
 
 One entry per release; each sprint ends with a release tagged on `main`.
 
+## v0.4.0 — Sprint 4 (25. 11. – 8. 12. 2026)
+
+### Done
+
+Sprint goal: *the MVP economy before the VIPs: Reputation from good waves and the Spa it opens, building levels 4
+and 5, the first-session hints, "catching up" only when the player's help works, and a test video before the
+rewarded ad gives Energy.* Sprint 4 follows the team's answers of 2. 12.: no Managers, no Worker hiring, no
+Materials, no Gems.
+
+#### Reputation, the Spa and levels
+
+| Jira | Item | What was delivered |
+|---|---|---|
+| CAM-57 | Reputation | Starts at 0; every finished wave adds its stars; never spent and never goes down. Shown with a heart in the top bar and as "+N Reputation" on the Wave Complete card (CAM-145, CAM-146). A save from 0.3.0 starts at the stars it has already earned. |
+| CAM-46 | The Spa, opened at 20 Reputation | The Spa can be built between waves once Reputation reaches 20 (a setting), for 3,000 Coins. It has no wave need, no seats, no Worker and one level, so the waves play exactly as before (CAM-147). Its offer comes after the wave that reaches 20, with a "Build Spa · 3,000" tag on its plot and the banner; it stands on plot `building_9` as a pavilion over a plunge pool. Two areas available after the same wave are offered one after the other (CAM-148). |
+| CAM-43 | Building levels Lv4 and Lv5 | 9 and 11 seats for 2,500 and 5,000 Coins, Coins only, between waves only. Each adds a quality tier: guests of that building keep their patience 4 s longer per tier. Levels never change speed and bring no Worker (CAM-149). The upgrade card, the building card and the island show it: "+4 s patience", a gold pennant on the roof per tier (CAM-150). |
+
+#### Waves, first session and the test ad
+
+| Jira | Item | What was delivered |
+|---|---|---|
+| CAM-144 | "Catching up" only after the player helped | A long line shows "… is catching up" only while a Worker moved there in this wave, or a running Speed Up, works on it; a line that shrinks on its own keeps its warning until it is short. The rating does not change. |
+| CAM-55 | First-wave tutorial | Five short coach hints at their moments: Start wave, the wave panel, the first long line, a Worker moved, the result. Got it and Skip tutorial; each once; none for a resort that already has progress; never a modal (CAM-151, CAM-152). |
+| CAM-137 | Test video before the rewarded ad gives Energy | The test ad opens a full-screen video; the game pauses while it plays; +3 Energy only when it ends; Close gives nothing (CAM-153). The video is a 30-second promo recorded from our own game: the title, a turn around the island, the buildings, a wave with the Sudden rush and 5 stars, the end card (CAM-154). *Resort Empire > Record Promo Video* records it again; `Tools/Promo/encode-promo.sh` makes the in-game WebM and a 1920 × 1080 MP4 with sound for presentations. |
+
+### Not in this release
+
+- **CAM-82** The team's read of `MVP_DECISIONS.md`: Ivan has read it; the other team members still read it.
+
+### Known gaps
+
+- The Spa has no use yet: VIP visits come in Sprint 5.
+- The balance with Lv4 and Lv5 is not checked yet (Coins piling up, growth after wave 8).
+- The new screens were tried in the editor with taps sent by code, not yet by hand on a phone.
+- The test video is silent in the game; the version with sound is for presentations.
+- The APK is about 8 MB bigger (the test video).
+
+App version 0.4.0, Android version code 4. How to test: Test Runner → EditMode → Run All (225 tests).
+
 ## v0.3.0 — Sprint 3 (10. 11. – 24. 11. 2026)
 
 ### Done

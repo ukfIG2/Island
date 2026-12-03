@@ -63,6 +63,7 @@ namespace ResortEmpire.Game
         public event Action WorkerMoved;                           // a Worker was moved, before or during a wave
         public event Action<BuildingId> BoostUsed;                 // Speed Up started at a building
         public event Action AdWatched;                             // the test rewarded video gave Energy
+        public event Action TestAdRequested;                       // CAM-137: the test video should play (the UI shows it)
         public event Action<BuildingId> Upgraded;
         public event Action<BuildingId> Unlocked;
         public event Action ResultsClaimed;                        // the result screen was closed with Claim rewards
@@ -195,6 +196,14 @@ namespace ResortEmpire.Game
             => ActiveWave != null && ActiveWave.Phase != WavePhase.WaveComplete && !ActiveWave.IsPaused
                && Resort.IsUnlocked(b) && !ActiveWave.BoostSpent(b) && ActiveWave.BoostRemaining(b) <= 0f
                && Resort.Energy < Tuning.EnergyBoostCost;
+
+        // CAM-137: the player tapped the test ad. The interface plays the video (TestVideoUi) and grants the Energy when it
+        // ends; with no screen listening (a test, a headless run) the Energy is granted at once, as before.
+        public void RequestTestAd()
+        {
+            if (TestAdRequested != null) TestAdRequested.Invoke();
+            else WatchTestAd();
+        }
 
         public void WatchTestAd()
         {

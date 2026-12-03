@@ -20,6 +20,8 @@ namespace ResortEmpire.Game.Ui
         VideoPlayer _player;
         RenderTexture _texture;
         TestAdSession _session;
+        float _videoLast, _waited;         // the clip's own clock, and how long it has taken to start
+        bool _videoEnded;
 
         public GameObject Root => _root;
         public bool Showing => _root.activeSelf;
@@ -86,11 +88,28 @@ namespace ResortEmpire.Game.Ui
             SetBar(0f);
         }
 
-        // Called every frame with real (unscaled) seconds.
+        // Called every frame with real (unscaled) seconds. A playing clip runs the session on its own clock, so the bar and
+        // the Energy follow the picture even when the clip starts late; a clip that never starts falls back to real time.
         public void Tick(float realSeconds)
         {
             if (!Showing || _session == null) return;
-            _session.Tick(realSeconds);
+            float step = realSeconds;
+            if (_player != null && _player.clip != null && _screen.gameObject.activeSelf)
+            {
+                if (_videoEnded) step = _session.Length;
+                else if (_player.isPrepared && _player.isPlaying)
+                {
+                    float t = (float)_player.time;
+                    step = Mathf.Max(0f, t - _videoLast);
+                    _videoLast = t;
+                }
+                else
+                {
+                    _waited += realSeconds;
+                    step = _waited > 3f ? realSeconds : 0f;
+                }
+            }
+            _session.Tick(step);
             SetBar(_session.Progress);
             if (_session.Over) Hide();
         }
@@ -110,7 +129,11 @@ namespace ResortEmpire.Game.Ui
                 _player.isLooping = false;
                 _player.renderMode = VideoRenderMode.RenderTexture;
                 _player.audioOutputMode = VideoAudioOutputMode.None;   // the game's sound settings know nothing of it
+                _player.loopPointReached += _ => _videoEnded = true;
             }
+            _videoLast = 0f;
+            _waited = 0f;
+            _videoEnded = false;
             if (_texture == null)
             {
                 _texture = new RenderTexture(1280, 720, 0);
